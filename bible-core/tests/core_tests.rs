@@ -409,7 +409,7 @@ fn test_ai_prompt_builder_and_provider_defaults() {
     assert!(provider_requires_api_key("openai"));
     assert!(provider_requires_api_key("gemini"));
 
-    for mode in ["explain", "context", "meditate", "custom"] {
+    for mode in ["explain", "context", "meditate", "interlinear", "custom"] {
         let req = AiStudyRequest {
             provider: "ollama".to_string(),
             base_url: String::new(),

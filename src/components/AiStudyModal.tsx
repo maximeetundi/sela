@@ -12,7 +12,9 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  Globe,
   Heart,
+  Languages,
   ListTree,
   Loader2,
   Maximize2,
@@ -113,6 +115,12 @@ function buildConversationTitle(refLabel: string, prompt: string, mode: AiStudyM
   if (mode === "explain" && prompt.startsWith("Explique")) return `${refLabel} — Explication`;
   if (mode === "context" && prompt.startsWith("Présente")) return `${refLabel} — Contexte`;
   if (mode === "meditate" && prompt.startsWith("Accompagne")) return `${refLabel} — Méditation`;
+  if (mode === "interlinear") {
+    if (prompt.toLowerCase().includes("anglais") || prompt.toLowerCase().includes("english")) {
+      return `${refLabel} — Mot à mot (EN)`;
+    }
+    return `${refLabel} — Original & mot à mot`;
+  }
   const clean = prompt.replace(/\s+/g, " ").trim();
   if (!clean) return refLabel;
   const snippet = clean.length > 42 ? `${clean.slice(0, 42).trim()}…` : clean;
@@ -222,6 +230,74 @@ function renderRichMarkdown(
   let listItems: string[] = [];
   let listOrdered = false;
   let quoteLines: string[] = [];
+  let tableLines: string[] = [];
+
+  const flushTable = (keyPrefix: number) => {
+    if (tableLines.length === 0) return;
+    const rows = tableLines
+      .map((l) =>
+        l
+          .replace(/^\||\|$/g, "")
+          .split("|")
+          .map((c) => c.trim()),
+      )
+      .filter((cells) => cells.length > 0 && !cells.every((c) => /^:?-{2,}:?$/.test(c)));
+    if (rows.length > 0) {
+      const [header, ...body] = rows;
+      blocks.push(
+        <div
+          key={`tbl-${keyPrefix}`}
+          className="my-2.5 overflow-x-auto rounded-xl border"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <table className="w-full border-collapse text-left text-[12.5px]">
+            <thead style={{ backgroundColor: "var(--bg-secondary)" }}>
+              <tr>
+                {header.map((cell, ci) => (
+                  <th
+                    key={ci}
+                    className="whitespace-nowrap border-b px-3 py-2 font-bold"
+                    style={{
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {renderInlineFormatting(cell, onRefClick)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {body.map((row, ri) => (
+                <tr
+                  key={ri}
+                  className="border-b last:border-b-0"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    backgroundColor:
+                      ri % 2 === 1
+                        ? "color-mix(in srgb, var(--bg-secondary) 35%, transparent)"
+                        : "transparent",
+                  }}
+                >
+                  {row.map((cell, ci) => (
+                    <td
+                      key={ci}
+                      className="px-3 py-1.5 align-top leading-relaxed"
+                      style={{ color: "var(--text-body)" }}
+                    >
+                      {renderInlineFormatting(cell, onRefClick)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+    }
+    tableLines = [];
+  };
 
   const flushList = (keyPrefix: number) => {
     if (listItems.length === 0) return;
@@ -278,8 +354,16 @@ function renderRichMarkdown(
     if (!line) {
       flushList(i);
       flushQuote(i);
+      flushTable(i);
       return;
     }
+    if (line.startsWith("|") && line.includes("|", 1)) {
+      flushList(i);
+      flushQuote(i);
+      tableLines.push(line);
+      return;
+    }
+    if (tableLines.length > 0) flushTable(i);
     if (line.startsWith("> ") || line === ">") {
       flushList(i);
       quoteLines.push(line.replace(/^>\s?/, ""));
@@ -335,6 +419,7 @@ function renderRichMarkdown(
   });
   flushList(lines.length);
   flushQuote(lines.length);
+  flushTable(lines.length);
 
   return <div style={{ color: "var(--text-body)" }}>{blocks}</div>;
 }
@@ -908,6 +993,31 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     }
   };
 
+  const isOldTestament = activePassage.bookNr >= 1 && activePassage.bookNr <= 39;
+  const origLangShort = isOldTestament ? "Hébreu" : "Grec";
+  const origLangFull = isOldTestament
+    ? "hébreu (Ancien Testament)"
+    : "grec koinè (Nouveau Testament)";
+
+  const followUpChips: { label: string; mode: AiStudyMode; prompt: string }[] = [
+    ...FOLLOW_UP_CHIPS,
+    {
+      label: `${origLangShort} → FR`,
+      mode: "interlinear",
+      prompt: `Donne le texte original de ${refLabel} en ${origLangFull} avec translittération, puis un tableau mot à mot en français (Original | Translittération | Mot à mot FR | Nuance) et les mots clés importants.`,
+    },
+    {
+      label: `${origLangShort} → EN`,
+      mode: "interlinear",
+      prompt: `Donne le texte original de ${refLabel} en ${origLangFull} avec translittération, puis un tableau mot à mot en anglais (Original | Transliteration | Literal English | Nuance) avec de brèves notes en français.`,
+    },
+    {
+      label: `Texte ${origLangShort}`,
+      mode: "interlinear",
+      prompt: `Affiche uniquement ${refLabel} dans sa langue originale (${origLangFull}) avec translittération phonétique lisible et une explication courte des 2 à 3 termes originaux majeurs.`,
+    },
+  ];
+
   const quickStartCards: {
     title: string;
     subtitle: string;
@@ -928,6 +1038,20 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
       mode: "context",
       prompt: `Présente le contexte historique, culturel et littéraire de ${refLabel}.`,
       icon: Compass,
+    },
+    {
+      title: `${origLangShort} • Mot à mot (FR)`,
+      subtitle: `Texte en ${origLangShort.toLowerCase()}, translittération et traduction littérale`,
+      mode: "interlinear",
+      prompt: `Présente ${refLabel} en ${origLangFull} avec translittération phonétique, puis une traduction mot à mot (interlinéaire) en français dans un tableau Markdown (Original | Translittération | Mot à mot FR | Nuance), suivie des mots clés essentiels.`,
+      icon: Languages,
+    },
+    {
+      title: `${origLangShort} • Word-for-word (EN)`,
+      subtitle: `Original ${origLangShort.toLowerCase()} & literal English gloss`,
+      mode: "interlinear",
+      prompt: `Présente ${refLabel} en ${origLangFull} avec translittération phonétique, puis une traduction mot à mot en anglais (literal English word-for-word gloss) dans un tableau Markdown (Original | Transliteration | Literal English | Nuance), avec de brèves explications.`,
+      icon: Globe,
     },
     {
       title: "Méditer & prier",
@@ -2076,7 +2200,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
               {/* Chips de suivi rapide quand la conversation a commencé */}
               {messages.length > 0 && (
                 <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto">
-                  {FOLLOW_UP_CHIPS.map((chip) => (
+                  {followUpChips.map((chip) => (
                     <button
                       key={chip.label}
                       type="button"

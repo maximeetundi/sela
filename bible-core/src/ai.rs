@@ -223,6 +223,9 @@ pub fn build_prompts(req: &AiStudyRequest) -> (String, String) {
         "meditate" => {
             "Accompagne la méditation personnelle (lectio divina bienveillante) : 1) Ce que le texte révèle sur Dieu et l'être humain, 2) 2 à 3 questions d'introspection douce, 3) Une application concrète pour aujourd'hui, 4) Une courte prière inspirée du passage."
         }
+        "interlinear" => {
+            "Présente le texte original (hébreu/araméen pour l'Ancien Testament, grec koinè pour le Nouveau Testament) avec translittération phonétique lisible, puis une traduction mot à mot (interlinéaire) structurée en tableau Markdown (`Original | Translittération | Mot à mot | Nuance`), suivie des 2 à 4 mots clés originaux les plus riches de sens. N'invente jamais une forme originale incertaine."
+        }
         "custom" => {
             "Réponds précisément et avec justesse à la question de l'utilisateur en t'appuyant sur le passage biblique et son contexte."
         }
@@ -359,6 +362,10 @@ Tu tiens compte des échanges précédents de la conversation pour répondre nat
             ),
             "meditate" => format!(
                 "Accompagne ma méditation personnelle (lectio divina bienveillante) sur {} : 1) Ce que le texte révèle sur Dieu et l'être humain, 2) 2 à 3 questions d'introspection douce, 3) Une application concrète pour aujourd'hui, 4) Une courte prière inspirée du passage.",
+                req.reference.trim()
+            ),
+            "interlinear" => format!(
+                "Présente {} dans sa langue originale (hébreu/araméen pour l'Ancien Testament, grec koinè pour le Nouveau Testament) avec translittération phonétique lisible, puis une traduction mot à mot (interlinéaire) en tableau Markdown (`Original | Translittération | Mot à mot | Nuance`), et termine par les 2 à 4 mots clés originaux les plus riches de sens. N'invente jamais une forme originale incertaine.",
                 req.reference.trim()
             ),
             _ => format!(

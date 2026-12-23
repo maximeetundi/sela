@@ -9,7 +9,7 @@ export type AiProviderId =
   | "openrouter"
   | "custom";
 
-export type AiStudyMode = "explain" | "context" | "meditate" | "custom";
+export type AiStudyMode = "explain" | "context" | "meditate" | "interlinear" | "custom";
 
 export interface AiProviderProfile {
   baseUrl: string;
