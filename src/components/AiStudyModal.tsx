@@ -9,6 +9,9 @@ import {
   Compass,
   Copy,
   ExternalLink,
+  Folder,
+  FolderOpen,
+  FolderPlus,
   Heart,
   ListTree,
   Loader2,
@@ -30,14 +33,18 @@ import {
   X,
 } from "lucide-react";
 import {
+  AI_PROJECT_COLORS,
   AiConfig,
   AiConversation,
+  AiProject,
   AiStoredMessage,
   AiStudyMode,
   getActiveAiProfile,
   getProviderMeta,
   parseConversationRecord,
+  parseProjectRecord,
   serializeConversation,
+  serializeProject,
 } from "../lib/ai";
 import { api } from "../lib/api";
 import { parseBibleReferences } from "../lib/bibleRefs";
@@ -69,6 +76,8 @@ interface AiStudyModalProps {
   target: AiStudyTarget | null;
   aiConfig: AiConfig;
   displayMode?: AiDisplayMode;
+  activeProjectId?: string | null;
+  onChangeActiveProject?: (projectId: string | null) => void;
   onChangeDisplayMode?: (mode: AiDisplayMode) => void;
   onOpenMobileMenu?: () => void;
   audioBarExpanded?: boolean;
@@ -357,6 +366,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   target,
   aiConfig,
   displayMode = "modal",
+  activeProjectId = null,
+  onChangeActiveProject,
   onChangeDisplayMode,
   onOpenMobileMenu,
   audioBarExpanded = false,
@@ -370,6 +381,15 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   const isMinimizedMode = displayMode === "minimized";
   const isModalMode = displayMode === "modal";
   const [conversations, setConversations] = useState<AiConversation[]>([]);
+  const [projects, setProjects] = useState<AiProject[]>([]);
+  const [chatProjectId, setChatProjectId] = useState<string>(activeProjectId ?? "");
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<AiProject | null>(null);
+  const [projName, setProjName] = useState("");
+  const [projDesc, setProjDesc] = useState("");
+  const [projInstructions, setProjInstructions] = useState("");
+  const [projColor, setProjColor] = useState<string>(AI_PROJECT_COLORS[0].id);
+  const [savingProject, setSavingProject] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [activePassage, setActivePassage] = useState<AiStudyTarget | null>(null);
@@ -397,8 +417,12 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   const loadConversations = useCallback(async () => {
     setLoadingList(true);
     try {
-      const rows = await api.listAiConversations();
-      setConversations(rows.map(parseConversationRecord));
+      const [convRows, projRows] = await Promise.all([
+        api.listAiConversations(),
+        api.listAiProjects().catch(() => []),
+      ]);
+      setConversations(convRows.map(parseConversationRecord));
+      setProjects(projRows.map(parseProjectRecord));
     } catch {
       // ignore offline load issues
     } finally {
@@ -412,6 +436,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     const initialScope = target.verses.length > 0 ? "verses" : "chapter";
     setActiveConvId(null);
     setActivePassage(target);
+    setChatProjectId(activeProjectId ?? "");
     setScope(initialScope);
     setMessages([]);
     setInput("");
@@ -422,6 +447,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     setMobileDrawerOpen(false);
     setEditingId(null);
     void loadConversations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, loadConversations]);
 
   // Raccourci Escape
@@ -429,14 +455,15 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     if (!target) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (editingId) setEditingId(null);
+        if (projectFormOpen) setProjectFormOpen(false);
+        else if (editingId) setEditingId(null);
         else if (mobileDrawerOpen) setMobileDrawerOpen(false);
         else if (isModalMode) onClose();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [target, editingId, mobileDrawerOpen, isModalMode, onClose]);
+  }, [target, projectFormOpen, editingId, mobileDrawerOpen, isModalMode, onClose]);
 
   // Auto-scroll vers le dernier message
   useEffect(() => {
@@ -452,16 +479,37 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
   }, [input]);
 
+  const projectsById = useMemo(() => {
+    const map = new Map<string, AiProject>();
+    for (const p of projects) map.set(p.id, p);
+    return map;
+  }, [projects]);
+
+  const projectCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of conversations) {
+      if (c.projectId) {
+        map.set(c.projectId, (map.get(c.projectId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [conversations]);
+
+  const activeFilterProject = activeProjectId ? projectsById.get(activeProjectId) ?? null : null;
+  const currentChatProject = chatProjectId ? projectsById.get(chatProjectId) ?? null : null;
+
   const filteredConversations = useMemo(() => {
     const q = historySearch.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter(
-      (c) =>
+    return conversations.filter((c) => {
+      if (activeFilterProject && c.projectId !== activeFilterProject.id) return false;
+      if (!q) return true;
+      return (
         c.title.toLowerCase().includes(q) ||
         c.bookName.toLowerCase().includes(q) ||
-        c.messages.some((m) => m.content.toLowerCase().includes(q)),
-    );
-  }, [conversations, historySearch]);
+        c.messages.some((m) => m.content.toLowerCase().includes(q))
+      );
+    });
+  }, [conversations, historySearch, activeFilterProject]);
 
   const groupedConversations = useMemo(() => {
     const groups: Record<
@@ -527,6 +575,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     const initialScope = target.verses.length > 0 ? "verses" : "chapter";
     setActiveConvId(null);
     setActivePassage(target);
+    setChatProjectId(activeFilterProject?.id ?? "");
     setScope(initialScope);
     setMessages([]);
     setInput("");
@@ -540,6 +589,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   const selectConversation = (conv: AiConversation) => {
     if (loading) return;
     setActiveConvId(conv.id);
+    setChatProjectId(conv.projectId || "");
     setActivePassage({
       versionId: conv.versionId || target.versionId,
       versionShort: conv.versionShort || target.versionShort,
@@ -561,6 +611,94 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     setMobileDrawerOpen(false);
   };
 
+  const handleSelectSidebarProject = (projectId: string | null) => {
+    onChangeActiveProject?.(projectId);
+    if (!activeConvId && messages.length === 0) {
+      setChatProjectId(projectId ?? "");
+    }
+  };
+
+  const openCreateProjectForm = () => {
+    setEditingProject(null);
+    setProjName("");
+    setProjDesc("");
+    setProjInstructions("");
+    setProjColor(AI_PROJECT_COLORS[0].id);
+    setProjectFormOpen(true);
+  };
+
+  const openEditProjectForm = (proj: AiProject) => {
+    setEditingProject(proj);
+    setProjName(proj.name);
+    setProjDesc(proj.description);
+    setProjInstructions(proj.instructions);
+    setProjColor(proj.color || AI_PROJECT_COLORS[0].id);
+    setProjectFormOpen(true);
+  };
+
+  const handleSaveProjectForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = projName.trim();
+    if (!cleanName || savingProject) return;
+    setSavingProject(true);
+    const now = new Date().toISOString();
+    const proj: AiProject = {
+      id: editingProject?.id ?? makeId("proj"),
+      name: cleanName,
+      description: projDesc.trim(),
+      instructions: projInstructions.trim(),
+      color: projColor,
+      createdAt: editingProject?.createdAt || now,
+      updatedAt: now,
+    };
+    try {
+      const savedRec = await api.saveAiProject(serializeProject(proj));
+      const saved = parseProjectRecord(savedRec);
+      setProjects((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
+      onChangeActiveProject?.(saved.id);
+      if (!activeConvId && messages.length === 0) {
+        setChatProjectId(saved.id);
+      }
+      setProjectFormOpen(false);
+    } catch {
+      // ignore
+    } finally {
+      setSavingProject(false);
+    }
+  };
+
+  const handleDeleteProject = async (projId: string) => {
+    setProjects((prev) => prev.filter((p) => p.id !== projId));
+    setConversations((prev) =>
+      prev.map((c) => (c.projectId === projId ? { ...c, projectId: "" } : c)),
+    );
+    if (chatProjectId === projId) setChatProjectId("");
+    if (activeProjectId === projId) onChangeActiveProject?.(null);
+    try {
+      await api.deleteAiProject(projId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleChangeChatProject = async (nextProjectId: string) => {
+    setChatProjectId(nextProjectId);
+    if (!activeConvId) return;
+    const existing = conversations.find((c) => c.id === activeConvId);
+    if (!existing) return;
+    const updated: AiConversation = {
+      ...existing,
+      projectId: nextProjectId,
+      updatedAt: new Date().toISOString(),
+    };
+    setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    try {
+      await api.saveAiConversation(serializeConversation(updated));
+    } catch {
+      // ignore
+    }
+  };
+
   const handleScopeChange = (nextScope: "verses" | "chapter") => {
     if (nextScope === scope || loading) return;
     setScope(nextScope);
@@ -572,11 +710,13 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     title: string,
     nextMessages: AiStoredMessage[],
     existingCreatedAt?: string,
+    projectIdOverride?: string,
   ) => {
     const now = new Date().toISOString();
     const conv: AiConversation = {
       id: convId,
       title,
+      projectId: projectIdOverride ?? chatProjectId,
       versionId: activePassage.versionId,
       versionShort: activePassage.versionShort,
       versionName: activePassage.versionName,
@@ -641,6 +781,21 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
         role: m.role,
         content: m.content,
       }));
+      const effectiveProjectId = existingConv?.projectId ?? chatProjectId;
+      const effectiveProject = effectiveProjectId ? projectsById.get(effectiveProjectId) : null;
+      const instructionParts: string[] = [];
+      if (aiConfig.customInstructions.trim()) {
+        instructionParts.push(aiConfig.customInstructions.trim());
+      }
+      if (effectiveProject) {
+        instructionParts.push(`Projet d'étude actif : « ${effectiveProject.name} ».`);
+        if (effectiveProject.description.trim()) {
+          instructionParts.push(`Thème du projet : ${effectiveProject.description.trim()}`);
+        }
+        if (effectiveProject.instructions.trim()) {
+          instructionParts.push(`Consignes du projet : ${effectiveProject.instructions.trim()}`);
+        }
+      }
       const res = await api.aiStudy({
         provider: aiConfig.activeProvider,
         base_url: profile.baseUrl,
@@ -654,7 +809,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
         surrounding_context: activeContext.slice(0, 2000),
         user_question: cleanPrompt,
         language: aiConfig.responseLanguage,
-        custom_instructions: aiConfig.customInstructions,
+        custom_instructions: instructionParts.join("\n\n"),
         history: historyPayload,
       });
 
@@ -669,7 +824,13 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
       };
       const finalMessages = [...optimisticMessages, assistantMsg];
       setMessages(finalMessages);
-      await persistConversationState(convId, title, finalMessages, existingConv?.createdAt);
+      await persistConversationState(
+        convId,
+        title,
+        finalMessages,
+        existingConv?.createdAt,
+        effectiveProjectId,
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur lors de l'appel à l'IA.");
       setLastFailedSend({
@@ -793,15 +954,26 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
         <button
           type="button"
           onClick={startNewConversation}
-          className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border text-xs font-bold transition-colors hover:bg-white/10"
+          className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border px-2 text-xs font-bold transition-colors hover:bg-white/10"
           style={{
             backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
+            borderColor: activeFilterProject ? activeFilterProject.color : "var(--border-subtle)",
             color: "var(--text-primary)",
           }}
         >
-          <SquarePen className="h-3.5 w-3.5" />
-          <span>Nouvelle conversation</span>
+          {activeFilterProject ? (
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: activeFilterProject.color }}
+            />
+          ) : (
+            <SquarePen className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <span className="truncate">
+            {activeFilterProject
+              ? `Nouveau • ${activeFilterProject.name}`
+              : "Nouvelle conversation"}
+          </span>
         </button>
         <button
           type="button"
@@ -845,8 +1017,118 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
         </div>
       </div>
 
+      {/* Projets / Groupes de méditation */}
+      <div
+        className="shrink-0 border-b px-2 pb-2"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
+        <div className="flex items-center justify-between px-2 pb-1">
+          <span
+            className="text-[10px] font-bold uppercase tracking-wider"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Projets
+          </span>
+          <button
+            type="button"
+            onClick={openCreateProjectForm}
+            className="flex h-6 w-6 items-center justify-center rounded-lg hover:bg-white/10"
+            style={{ color: "var(--text-secondary)" }}
+            title="Nouveau projet / groupe de méditation"
+            aria-label="Nouveau projet"
+          >
+            <FolderPlus className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="max-h-[148px] space-y-0.5 overflow-y-auto">
+          <button
+            type="button"
+            onClick={() => handleSelectSidebarProject(null)}
+            className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-xs transition-colors hover:bg-white/5"
+            style={{
+              backgroundColor: !activeFilterProject ? "var(--bg-secondary)" : "transparent",
+              color: !activeFilterProject ? "var(--text-primary)" : "var(--text-secondary)",
+            }}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
+              <span className="truncate font-medium">Toutes les conversations</span>
+            </span>
+            <span className="shrink-0 text-[10px]" style={{ color: "var(--text-muted)" }}>
+              {conversations.length}
+            </span>
+          </button>
+
+          {projects.map((proj) => {
+            const selected = activeFilterProject?.id === proj.id;
+            const count = projectCounts.get(proj.id) ?? 0;
+            return (
+              <div
+                key={proj.id}
+                className="group flex h-8 items-center gap-1 rounded-lg px-2 transition-colors hover:bg-white/5"
+                style={{
+                  backgroundColor: selected ? "var(--bg-secondary)" : "transparent",
+                  color: selected ? "var(--text-primary)" : "var(--text-secondary)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectSidebarProject(proj.id)}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs"
+                  title={proj.description || proj.name}
+                >
+                  {selected ? (
+                    <FolderOpen
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: proj.color }}
+                    />
+                  ) : (
+                    <Folder className="h-3.5 w-3.5 shrink-0" style={{ color: proj.color }} />
+                  )}
+                  <span className="truncate font-medium">{proj.name}</span>
+                </button>
+                <span
+                  className="shrink-0 text-[10px] group-hover:hidden"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {count}
+                </span>
+                <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEditProjectForm(proj);
+                    }}
+                    className="flex h-5 w-5 items-center justify-center rounded hover:bg-white/10"
+                    title="Modifier le projet"
+                    aria-label="Modifier le projet"
+                  >
+                    <Pencil className="h-2.5 w-2.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleDeleteProject(proj.id);
+                    }}
+                    className="flex h-5 w-5 items-center justify-center rounded hover:bg-white/10"
+                    style={{ color: "var(--accent)" }}
+                    title="Supprimer le projet (conserve les chats)"
+                    aria-label="Supprimer le projet"
+                  >
+                    <Trash2 className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Liste groupée par date */}
-      <div className="flex-1 overflow-y-auto px-2 pb-3">
+      <div className="flex-1 overflow-y-auto px-2 pb-3 pt-1">
         {loadingList && conversations.length === 0 ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--text-muted)" }} />
@@ -917,10 +1199,25 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                             >
                               <div className="truncate text-xs font-medium">{conv.title}</div>
                               <div
-                                className="mt-0.5 truncate text-[10px]"
+                                className="mt-0.5 flex items-center gap-1.5 truncate text-[10px]"
                                 style={{ color: "var(--text-muted)" }}
                               >
-                                {formatConvRef(conv)} • {conv.messages.length} msg
+                                {!activeFilterProject && conv.projectId && projectsById.has(conv.projectId) && (
+                                  <span
+                                    className="inline-flex max-w-[96px] shrink-0 items-center gap-1 rounded px-1 py-0.2 font-semibold"
+                                    style={{
+                                      backgroundColor: "var(--bg-canvas)",
+                                      color: projectsById.get(conv.projectId)!.color,
+                                    }}
+                                  >
+                                    <span className="truncate">
+                                      {projectsById.get(conv.projectId)!.name}
+                                    </span>
+                                  </span>
+                                )}
+                                <span className="truncate">
+                                  {formatConvRef(conv)} • {conv.messages.length} msg
+                                </span>
                               </div>
                             </button>
                             <div
@@ -1384,6 +1681,44 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     <span>Ouvrir</span>
                   </button>
                 )}
+
+                {/* Sélecteur de projet / groupe */}
+                <label
+                  className="inline-flex max-w-[190px] items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors hover:bg-white/5"
+                  style={{
+                    backgroundColor: currentChatProject ? "var(--bg-canvas)" : "transparent",
+                    borderColor: currentChatProject
+                      ? currentChatProject.color
+                      : "var(--border-subtle)",
+                    color: currentChatProject
+                      ? currentChatProject.color
+                      : "var(--text-secondary)",
+                  }}
+                  title="Rattacher ce chat à un projet de méditation"
+                >
+                  <Folder className="h-3 w-3 shrink-0" />
+                  <select
+                    value={chatProjectId}
+                    onChange={(e) => {
+                      if (e.target.value === "__NEW__") {
+                        openCreateProjectForm();
+                        return;
+                      }
+                      void handleChangeChatProject(e.target.value);
+                    }}
+                    className="min-w-0 max-w-[140px] cursor-pointer truncate bg-transparent outline-none"
+                    style={{ color: "var(--text-primary)" }}
+                    aria-label="Projet du chat"
+                  >
+                    <option value="">Sans projet</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                    <option value="__NEW__">+ Nouveau projet…</option>
+                  </select>
+                </label>
               </div>
 
               {canSwitchScope && (
@@ -1454,9 +1789,23 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   >
                     Étudier {refLabel}
                   </h2>
+                  {currentChatProject && (
+                    <div
+                      className="mt-2 inline-flex max-w-md items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+                      style={{
+                        borderColor: currentChatProject.color,
+                        backgroundColor: "var(--bg-canvas)",
+                        color: currentChatProject.color,
+                      }}
+                    >
+                      <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{currentChatProject.name}</span>
+                    </div>
+                  )}
                   <p className="mt-1 max-w-md text-xs sm:text-sm" style={{ color: "var(--text-muted)" }}>
-                    Pose une question de suivi librement : la discussion reste mémorisée et
-                    sauvegardée en local.
+                    {currentChatProject?.description
+                      ? currentChatProject.description
+                      : "Pose une question de suivi librement : la discussion reste mémorisée et sauvegardée en local."}
                   </p>
 
                   {matchingPreviousConv && (
@@ -1787,6 +2136,146 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Mini-modale interne Créer / Modifier un projet */}
+        {projectFormOpen && (
+          <div
+            className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setProjectFormOpen(false);
+            }}
+          >
+            <form
+              onSubmit={(e) => void handleSaveProjectForm(e)}
+              className="w-full max-w-md space-y-3.5 rounded-2xl border p-5 shadow-2xl"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                  <FolderPlus className="h-4 w-4" style={{ color: projColor }} />
+                  <span>{editingProject ? "Modifier le projet" : "Nouveau projet d'étude"}</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setProjectFormOpen(false)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
+                  style={{ color: "var(--text-secondary)" }}
+                  aria-label="Fermer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                  Nom du projet
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  value={projName}
+                  onChange={(e) => setProjName(e.target.value)}
+                  placeholder="Ex. Méditation sur la Grâce, Psaumes de paix…"
+                  className="h-10 w-full rounded-xl border px-3 text-sm outline-none focus:border-white/40"
+                  style={{
+                    backgroundColor: "var(--bg-canvas)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                  Couleur
+                </label>
+                <div className="flex items-center gap-2">
+                  {AI_PROJECT_COLORS.map((c) => {
+                    const active = projColor === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setProjColor(c.id)}
+                        className="h-7 w-7 rounded-full transition-transform hover:scale-110"
+                        style={{
+                          backgroundColor: c.id,
+                          boxShadow: active
+                            ? "0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--inverse-bg-pure)"
+                            : "none",
+                        }}
+                        title={c.label}
+                        aria-label={c.label}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                  Thème / description (optionnel)
+                </label>
+                <input
+                  type="text"
+                  value={projDesc}
+                  onChange={(e) => setProjDesc(e.target.value)}
+                  placeholder="Ex. Comprendre la grâce dans les épîtres de Paul"
+                  className="h-9 w-full rounded-xl border px-3 text-xs outline-none focus:border-white/40"
+                  style={{
+                    backgroundColor: "var(--bg-canvas)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                  Instructions IA du projet (optionnel)
+                </label>
+                <textarea
+                  rows={3}
+                  value={projInstructions}
+                  onChange={(e) => setProjInstructions(e.target.value)}
+                  placeholder="Ex. Relie toujours chaque passage au Nouveau Testament et propose une application concrète."
+                  className="w-full resize-none rounded-xl border px-3 py-2 text-xs leading-relaxed outline-none focus:border-white/40"
+                  style={{
+                    backgroundColor: "var(--bg-canvas)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+                <p className="mt-1 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                  Ces consignes sont automatiquement envoyées à l&apos;IA pour tous les chats de ce projet.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setProjectFormOpen(false)}
+                  className="h-9 rounded-full border px-4 text-xs font-semibold hover:bg-white/10"
+                  style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={!projName.trim() || savingProject}
+                  className="h-9 rounded-full px-4 text-xs font-bold text-white disabled:opacity-50"
+                  style={{ backgroundColor: projColor }}
+                >
+                  {savingProject ? "Enregistrement…" : editingProject ? "Enregistrer" : "Créer le projet"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

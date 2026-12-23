@@ -156,6 +156,7 @@ export default function App() {
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [aiStudyTarget, setAiStudyTarget] = useState<AiStudyTarget | null>(null);
   const [aiDisplayMode, setAiDisplayMode] = useState<AiDisplayMode>("modal");
+  const [activeAiProjectId, setActiveAiProjectId] = useState<string | null>(null);
   const [compareState, setCompareState] = useState<{
     verses: number[];
     items: { versionShort: string; lang: string; text: string }[];
@@ -262,6 +263,7 @@ export default function App() {
         setReadingGoals(parseJson<ReadingGoal[]>(prefs.readingGoals, []));
         setActiveGoalId(prefs.activeReadingGoalId || null);
         setAiConfig(parseAiConfig(prefs.aiConfig));
+        setActiveAiProjectId(prefs.activeAiProjectId || null);
         if (prefs.sidebarCollapsed === "true") setSidebarCollapsed(true);
 
         const initialVersion =
@@ -1309,6 +1311,11 @@ export default function App() {
     setAiDisplayMode(nextMode);
   }, []);
 
+  const handleChangeActiveAiProject = useCallback((projectId: string | null) => {
+    setActiveAiProjectId(projectId);
+    api.savePreferences({ activeAiProjectId: projectId ?? "" }).catch(() => {});
+  }, []);
+
   const activeVersionShort =
     versions.find((v) => v.id === currentVersion)?.short_name ?? currentVersion.toUpperCase();
   const isAiPageOpen = aiStudyTarget !== null && aiDisplayMode === "page";
@@ -1529,6 +1536,8 @@ export default function App() {
           target={aiStudyTarget}
           aiConfig={aiConfig}
           displayMode={aiDisplayMode}
+          activeProjectId={activeAiProjectId}
+          onChangeActiveProject={handleChangeActiveAiProject}
           onChangeDisplayMode={handleAiDisplayModeChange}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           audioBarExpanded={audioBarExpanded}

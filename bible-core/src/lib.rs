@@ -231,9 +231,27 @@ pub struct AiStudyRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiProjectRecord {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub instructions: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiConversationRecord {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub project_id: String,
     #[serde(default)]
     pub version_id: String,
     #[serde(default)]

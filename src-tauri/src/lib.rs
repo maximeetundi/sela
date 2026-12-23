@@ -6,10 +6,10 @@ use bible_core::importer::{
 };
 use bible_core::server::spawn_audio_server;
 use bible_core::{
-    resolve_data_dir, AiConversationRecord, AiStudyRequest, AiStudyResponse, AiTestRequest,
-    AiTestResponse, AudioStatsResponse, BookInfo, Bookmark, BookmarkInput, CatalogVersion,
-    ChapterResponse, CrossReferenceItem, DownloadState, PreferencesMap, SearchResult,
-    SharedDownloadState, VerseLookupItem, VerseTimestampInput, VersionInfo,
+    resolve_data_dir, AiConversationRecord, AiProjectRecord, AiStudyRequest, AiStudyResponse,
+    AiTestRequest, AiTestResponse, AudioStatsResponse, BookInfo, Bookmark, BookmarkInput,
+    CatalogVersion, ChapterResponse, CrossReferenceItem, DownloadState, PreferencesMap,
+    SearchResult, SharedDownloadState, VerseLookupItem, VerseTimestampInput, VersionInfo,
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -315,6 +315,24 @@ fn delete_ai_conversation(state: State<'_, DesktopState>, id: String) -> Result<
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn list_ai_projects(state: State<'_, DesktopState>) -> Result<Vec<AiProjectRecord>, String> {
+    state.db.list_ai_projects().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_ai_project(
+    state: State<'_, DesktopState>,
+    project: AiProjectRecord,
+) -> Result<AiProjectRecord, String> {
+    state.db.save_ai_project(&project).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_ai_project(state: State<'_, DesktopState>, id: String) -> Result<bool, String> {
+    state.db.delete_ai_project(&id).map_err(|e| e.to_string())
+}
+
 fn ensure_bundled_db_copied(app: &tauri::App, target_dir: &std::path::Path) {
     let target_db = target_dir.join("bible.sqlite");
     if target_db.exists() {
@@ -383,6 +401,9 @@ pub fn run() {
             list_ai_conversations,
             save_ai_conversation,
             delete_ai_conversation,
+            list_ai_projects,
+            save_ai_project,
+            delete_ai_project,
         ])
         .run(tauri::generate_context!())
         .expect("Erreur au lancement de Bible Locale");

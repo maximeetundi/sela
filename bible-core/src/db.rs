@@ -1,7 +1,7 @@
 use crate::{
-    AiConversationRecord, AudioInfo, AudioStatsResponse, BookAudioStats, BookInfo, Bookmark,
-    BookmarkInput, ChapterRef, ChapterResponse, CrossReferenceItem, PreferencesMap, SearchResult,
-    VerseItem, VerseLookupItem, VerseTimestamp, VerseTimestampInput, VersionInfo,
+    AiConversationRecord, AiProjectRecord, AudioInfo, AudioStatsResponse, BookAudioStats, BookInfo,
+    Bookmark, BookmarkInput, ChapterRef, ChapterResponse, CrossReferenceItem, PreferencesMap,
+    SearchResult, VerseItem, VerseLookupItem, VerseTimestamp, VerseTimestampInput, VersionInfo,
 };
 use anyhow::{anyhow, Context, Result};
 use chrono::Utc;
@@ -137,9 +137,23 @@ impl Database {
                 PRIMARY KEY (book_nr, chapter, verse)
             );
 
+            CREATE TABLE IF NOT EXISTS ai_projects (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                instructions TEXT NOT NULL DEFAULT '',
+                color TEXT NOT NULL DEFAULT '#3b82f6',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_ai_projects_updated
+                ON ai_projects (updated_at DESC);
+
             CREATE TABLE IF NOT EXISTS ai_conversations (
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
+                project_id TEXT NOT NULL DEFAULT '',
                 version_id TEXT NOT NULL DEFAULT '',
                 version_short TEXT NOT NULL DEFAULT '',
                 version_name TEXT NOT NULL DEFAULT '',
@@ -189,6 +203,24 @@ impl Database {
                 [],
             )?;
         }
+        // Migration idempotente : ajoute `project_id` sur `ai_conversations` si absente
+        let has_project_id: bool = {
+            let mut stmt = conn.prepare("PRAGMA table_info(ai_conversations)")?;
+            let cols = stmt
+                .query_map([], |r| r.get::<_, String>(1))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            cols.iter().any(|c| c == "project_id")
+        };
+        if !has_project_id {
+            conn.execute(
+                "ALTER TABLE ai_conversations ADD COLUMN project_id TEXT NOT NULL DEFAULT ''",
+                [],
+            )?;
+        }
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ai_conversations_project ON ai_conversations (project_id, updated_at DESC)",
+            [],
+        )?;
         Ok(())
     }
 
@@ -1076,7 +1108,7 @@ impl Database {
         let conn = self.conn()?;
         let clamped = limit.clamp(1, 200) as i64;
         let mut stmt = conn.prepare(
-            "SELECT id, title, version_id, version_short, version_name, book_nr, book_name,
+            "SELECT id, title, project_id, version_id, version_short, version_name, book_nr, book_name,
                     chapter, verses_json, scope, passage_text, surrounding_context,
                     chapter_full_text, chapter_verse_count, messages_json, created_at, updated_at
              FROM ai_conversations
@@ -1087,21 +1119,22 @@ impl Database {
             Ok(AiConversationRecord {
                 id: r.get(0)?,
                 title: r.get(1)?,
-                version_id: r.get(2)?,
-                version_short: r.get(3)?,
-                version_name: r.get(4)?,
-                book_nr: r.get(5)?,
-                book_name: r.get(6)?,
-                chapter: r.get(7)?,
-                verses_json: r.get(8)?,
-                scope: r.get(9)?,
-                passage_text: r.get(10)?,
-                surrounding_context: r.get(11)?,
-                chapter_full_text: r.get(12)?,
-                chapter_verse_count: r.get(13)?,
-                messages_json: r.get(14)?,
-                created_at: r.get(15)?,
-                updated_at: r.get(16)?,
+                project_id: r.get(2)?,
+                version_id: r.get(3)?,
+                version_short: r.get(4)?,
+                version_name: r.get(5)?,
+                book_nr: r.get(6)?,
+                book_name: r.get(7)?,
+                chapter: r.get(8)?,
+                verses_json: r.get(9)?,
+                scope: r.get(10)?,
+                passage_text: r.get(11)?,
+                surrounding_context: r.get(12)?,
+                chapter_full_text: r.get(13)?,
+                chapter_verse_count: r.get(14)?,
+                messages_json: r.get(15)?,
+                created_at: r.get(16)?,
+                updated_at: r.get(17)?,
             })
         })?;
         let mut out = Vec::new();
@@ -1129,6 +1162,7 @@ impl Database {
             } else {
                 conv.title.trim().to_string()
             },
+            project_id: conv.project_id.trim().to_string(),
             version_id: conv.version_id.clone(),
             version_short: conv.version_short.clone(),
             version_name: conv.version_name.clone(),
@@ -1160,16 +1194,17 @@ impl Database {
         let conn = self.conn()?;
         conn.execute(
             "INSERT INTO ai_conversations (
-                id, title, version_id, version_short, version_name, book_nr, book_name,
+                id, title, project_id, version_id, version_short, version_name, book_nr, book_name,
                 chapter, verses_json, scope, passage_text, surrounding_context,
                 chapter_full_text, chapter_verse_count, messages_json, created_at, updated_at
              ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-                ?8, ?9, ?10, ?11, ?12,
-                ?13, ?14, ?15, ?16, ?17
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
+                ?9, ?10, ?11, ?12, ?13,
+                ?14, ?15, ?16, ?17, ?18
              )
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
+                project_id = excluded.project_id,
                 version_id = excluded.version_id,
                 version_short = excluded.version_short,
                 version_name = excluded.version_name,
@@ -1187,6 +1222,7 @@ impl Database {
             params![
                 saved.id,
                 saved.title,
+                saved.project_id,
                 saved.version_id,
                 saved.version_short,
                 saved.version_name,
@@ -1210,6 +1246,93 @@ impl Database {
     pub fn delete_ai_conversation(&self, id: &str) -> Result<bool> {
         let conn = self.conn()?;
         let rows = conn.execute("DELETE FROM ai_conversations WHERE id = ?1", [id])?;
+        Ok(rows > 0)
+    }
+
+    pub fn list_ai_projects(&self) -> Result<Vec<AiProjectRecord>> {
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, instructions, color, created_at, updated_at
+             FROM ai_projects
+             ORDER BY updated_at DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(AiProjectRecord {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                description: r.get(2)?,
+                instructions: r.get(3)?,
+                color: r.get(4)?,
+                created_at: r.get(5)?,
+                updated_at: r.get(6)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn save_ai_project(&self, proj: &AiProjectRecord) -> Result<AiProjectRecord> {
+        let id = proj.id.trim();
+        if id.is_empty() {
+            return Err(anyhow!("Identifiant de projet requis."));
+        }
+        let now = Utc::now().to_rfc3339();
+        let created_at = if proj.created_at.trim().is_empty() {
+            now.clone()
+        } else {
+            proj.created_at.trim().to_string()
+        };
+        let saved = AiProjectRecord {
+            id: id.to_string(),
+            name: if proj.name.trim().is_empty() {
+                "Nouveau projet".to_string()
+            } else {
+                proj.name.trim().to_string()
+            },
+            description: proj.description.trim().to_string(),
+            instructions: proj.instructions.trim().to_string(),
+            color: if proj.color.trim().is_empty() {
+                "#3b82f6".to_string()
+            } else {
+                proj.color.trim().to_string()
+            },
+            created_at,
+            updated_at: now,
+        };
+        let conn = self.conn()?;
+        conn.execute(
+            "INSERT INTO ai_projects (
+                id, name, description, instructions, color, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                description = excluded.description,
+                instructions = excluded.instructions,
+                color = excluded.color,
+                updated_at = excluded.updated_at",
+            params![
+                saved.id,
+                saved.name,
+                saved.description,
+                saved.instructions,
+                saved.color,
+                saved.created_at,
+                saved.updated_at,
+            ],
+        )?;
+        Ok(saved)
+    }
+
+    pub fn delete_ai_project(&self, id: &str) -> Result<bool> {
+        let conn = self.conn()?;
+        conn.execute(
+            "UPDATE ai_conversations SET project_id = '' WHERE project_id = ?1",
+            [id],
+        )?;
+        let rows = conn.execute("DELETE FROM ai_projects WHERE id = ?1", [id])?;
         Ok(rows > 0)
     }
 }

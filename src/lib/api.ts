@@ -1,5 +1,6 @@
 import {
   AiConversationRecord,
+  AiProjectRecord,
   AiStudyPayload,
   AiStudyResult,
   AiTestPayload,
@@ -312,6 +313,29 @@ export const api = {
     return isTauriRuntime()
       ? tauriInvoke<boolean>("delete_ai_conversation", { id }).then((deleted) => ({ deleted }))
       : httpJson(`/api/ai/conversations/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        });
+  },
+
+  listAiProjects(): Promise<AiProjectRecord[]> {
+    return isTauriRuntime()
+      ? tauriInvoke("list_ai_projects")
+      : httpJson("/api/ai/projects");
+  },
+
+  saveAiProject(project: AiProjectRecord): Promise<AiProjectRecord> {
+    return isTauriRuntime()
+      ? tauriInvoke("save_ai_project", { project })
+      : httpJson("/api/ai/projects", {
+          method: "POST",
+          body: JSON.stringify(project),
+        });
+  },
+
+  deleteAiProject(id: string): Promise<{ deleted: boolean }> {
+    return isTauriRuntime()
+      ? tauriInvoke<boolean>("delete_ai_project", { id }).then((deleted) => ({ deleted }))
+      : httpJson(`/api/ai/projects/${encodeURIComponent(id)}`, {
           method: "DELETE",
         });
   },

@@ -250,9 +250,63 @@ export interface AiStoredMessage {
   mode?: AiStudyMode;
 }
 
+export const AI_PROJECT_COLORS = [
+  { id: "#3b82f6", label: "Bleu" },
+  { id: "#22c55e", label: "Vert" },
+  { id: "#f59e0b", label: "Ambre" },
+  { id: "#a855f7", label: "Violet" },
+  { id: "#ec4899", label: "Rose" },
+  { id: "#06b6d4", label: "Cyan" },
+] as const;
+
+export interface AiProjectRecord {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  color: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiProject {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  color: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function parseProjectRecord(rec: AiProjectRecord): AiProject {
+  return {
+    id: rec.id,
+    name: rec.name || "Nouveau projet",
+    description: rec.description || "",
+    instructions: rec.instructions || "",
+    color: rec.color || "#3b82f6",
+    createdAt: rec.created_at || "",
+    updatedAt: rec.updated_at || "",
+  };
+}
+
+export function serializeProject(proj: AiProject): AiProjectRecord {
+  return {
+    id: proj.id,
+    name: proj.name,
+    description: proj.description,
+    instructions: proj.instructions,
+    color: proj.color,
+    created_at: proj.createdAt,
+    updated_at: proj.updatedAt,
+  };
+}
+
 export interface AiConversationRecord {
   id: string;
   title: string;
+  project_id: string;
   version_id: string;
   version_short: string;
   version_name: string;
@@ -273,6 +327,7 @@ export interface AiConversationRecord {
 export interface AiConversation {
   id: string;
   title: string;
+  projectId: string;
   versionId: string;
   versionShort: string;
   versionName: string;
@@ -318,6 +373,7 @@ export function parseConversationRecord(rec: AiConversationRecord): AiConversati
   return {
     id: rec.id,
     title: rec.title || "Nouvelle conversation",
+    projectId: rec.project_id || "",
     versionId: rec.version_id || "",
     versionShort: rec.version_short || "",
     versionName: rec.version_name || "",
@@ -340,6 +396,7 @@ export function serializeConversation(conv: AiConversation): AiConversationRecor
   return {
     id: conv.id,
     title: conv.title,
+    project_id: conv.projectId || "",
     version_id: conv.versionId,
     version_short: conv.versionShort,
     version_name: conv.versionName,

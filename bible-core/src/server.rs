@@ -5,8 +5,8 @@ use crate::importer::{
     builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder, install_catalog_version,
 };
 use crate::{
-    AiConversationRecord, AiStudyRequest, AiTestRequest, BookmarkInput, PreferencesMap,
-    SharedDownloadState, VerseTimestampInput,
+    AiConversationRecord, AiProjectRecord, AiStudyRequest, AiTestRequest, BookmarkInput,
+    PreferencesMap, SharedDownloadState, VerseTimestampInput,
 };
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -456,6 +456,33 @@ async fn handle_delete_ai_conversation(
     }
 }
 
+async fn handle_list_ai_projects(State(state): State<AppState>) -> Response {
+    match state.db.list_ai_projects() {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn handle_save_ai_project(
+    State(state): State<AppState>,
+    Json(body): Json<AiProjectRecord>,
+) -> Response {
+    match state.db.save_ai_project(&body) {
+        Ok(saved) => Json(saved).into_response(),
+        Err(e) => api_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn handle_delete_ai_project(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.db.delete_ai_project(&id) {
+        Ok(deleted) => Json(json!({ "deleted": deleted })).into_response(),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 pub fn parse_byte_range(header_val: &str, total_len: u64) -> Option<(u64, u64)> {
     let spec = header_val.trim().strip_prefix("bytes=")?;
     let first = spec.split(',').next()?.trim();
@@ -527,6 +554,11 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
             get(handle_list_ai_conversations).post(handle_save_ai_conversation),
         )
         .route("/api/ai/conversations/{id}", delete(handle_delete_ai_conversation))
+        .route(
+            "/api/ai/projects",
+            get(handle_list_ai_projects).post(handle_save_ai_project),
+        )
+        .route("/api/ai/projects/{id}", delete(handle_delete_ai_project))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
         .with_state(state)
         .layer(cors);
