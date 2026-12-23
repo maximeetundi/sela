@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { ReaderSettings, RecentChapter } from "../lib/types";
-import { UI_LANGUAGES, UiLanguage, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -43,6 +43,7 @@ interface SidebarProps {
   onOpenAiSettings: () => void;
   activeSection?: "bible" | "ai";
   onOpenVersions: () => void;
+  onOpenLanguageModal: () => void;
   onOpenSearch: () => void;
   onOpenBooks: () => void;
   canParallel: boolean;
@@ -80,6 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenAiSettings,
   activeSection = "bible",
   onOpenVersions,
+  onOpenLanguageModal,
   onOpenSearch,
   onOpenBooks,
   canParallel,
@@ -93,7 +95,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onUpdateSettings,
   onSelectRecent,
 }) => {
-  const { lang, meta, setLang, t } = useI18n();
+  const { meta, t } = useI18n();
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -370,43 +372,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Sélecteur langue de l'interface + version en bas */}
         <div className="space-y-1 p-2 pt-1">
-          {collapsed ? (
-            <button
-              type="button"
-              onClick={() => {
-                const idx = UI_LANGUAGES.findIndex((l) => l.code === lang);
-                setLang(UI_LANGUAGES[(idx + 1) % UI_LANGUAGES.length].code);
-              }}
-              className="flex h-9 w-full items-center justify-center rounded-xl text-[11px] font-bold transition-colors hover:bg-white/10"
-              style={{ color: "var(--text-nav)" }}
-              title={`${t("nav.uiLanguage")} : ${meta.label}`}
-            >
-              {meta.short}
-            </button>
-          ) : (
-            <label
-              className="flex h-9 w-full items-center justify-between gap-2 rounded-xl px-3 text-[12px] font-medium transition-colors hover:bg-white/10"
-              style={{ color: "var(--text-nav)" }}
-              title={t("nav.uiLanguage")}
-            >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <Globe className="h-[15px] w-[15px] shrink-0 opacity-80" />
-                <select
-                  value={lang}
-                  onChange={(e) => setLang(e.target.value as UiLanguage)}
-                  className="cursor-pointer bg-transparent text-[12px] font-semibold outline-none"
-                  style={{ color: "var(--text-primary)" }}
-                  aria-label={t("nav.uiLanguage")}
+          <button
+            type="button"
+            onClick={onOpenLanguageModal}
+            className={`flex h-9 w-full items-center rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed ? "justify-center px-1" : "justify-between px-3 text-[12px] font-medium"
+            }`}
+            style={{ color: "var(--text-nav)" }}
+            title={`${t("nav.uiLanguage")} : ${meta.label}`}
+          >
+            {collapsed ? (
+              <span className="text-[11px] font-bold">{meta.short}</span>
+            ) : (
+              <>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Globe className="h-[15px] w-[15px] shrink-0" style={{ color: "var(--blue)" }} />
+                  <span className="truncate font-semibold">{meta.label}</span>
+                </span>
+                <span
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold"
+                  style={{
+                    backgroundColor: "var(--bg-secondary)",
+                    color: "var(--text-secondary)",
+                  }}
                 >
-                  {UI_LANGUAGES.map((l) => (
-                    <option key={l.code} value={l.code} style={{ backgroundColor: "#1a1b1e", color: "#fff" }}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-              </span>
-            </label>
-          )}
+                  {meta.short}
+                </span>
+              </>
+            )}
+          </button>
           <button
             type="button"
             onClick={onOpenVersions}
@@ -667,29 +661,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className="border-t pt-3"
                 style={{ borderColor: "var(--border-subtle)" }}
               >
-                <div
-                  className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-muted)" }}
+                <button
+                  type="button"
+                  onClick={() => run(onOpenLanguageModal)}
+                  className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                  style={{ color: "var(--text-nav)" }}
                 >
-                  {t("nav.uiLanguage")}
-                </div>
-                <div className="grid grid-cols-6 gap-1 rounded-full p-1" style={{ backgroundColor: "var(--bg-secondary)" }}>
-                  {UI_LANGUAGES.map((l) => (
-                    <button
-                      key={l.code}
-                      type="button"
-                      onClick={() => setLang(l.code)}
-                      className="h-8 rounded-full text-[11px] font-bold transition-all"
-                      style={{
-                        backgroundColor: lang === l.code ? "var(--inverse-bg-pure)" : "transparent",
-                        color: lang === l.code ? "var(--inverse-fg)" : "var(--text-primary)",
-                      }}
-                      title={l.label}
-                    >
-                      {l.short}
-                    </button>
-                  ))}
-                </div>
+                  <span className="flex items-center gap-3">
+                    <Globe className="h-[18px] w-[18px] shrink-0" style={{ color: "var(--blue)" }} />
+                    <span>{t("nav.uiLanguage")}</span>
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {meta.label}
+                    <ChevronRight className="h-3 w-3 opacity-70" />
+                  </span>
+                </button>
               </div>
 
               {/* Apparence */}

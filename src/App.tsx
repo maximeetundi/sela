@@ -10,6 +10,7 @@ import { CrossRefsPanel } from "./components/CrossRefsPanel";
 import { ExploreModal } from "./components/ExploreModal";
 import { GoalBanner } from "./components/GoalBanner";
 import { GoalsModal } from "./components/GoalsModal";
+import { LanguageModal } from "./components/LanguageModal";
 import { NoteEditorModal, NoteEditorTarget } from "./components/NoteEditorModal";
 import { OfflineManagerModal } from "./components/OfflineManagerModal";
 import { Reader } from "./components/Reader";
@@ -20,7 +21,13 @@ import { VersionsModal } from "./components/VersionsModal";
 import { useAutoScroll } from "./hooks/useAutoScroll";
 import { AiConfig, DEFAULT_AI_CONFIG, parseAiConfig } from "./lib/ai";
 import { api } from "./lib/api";
-import { I18nProvider, parseUiLanguage, UI_LANGUAGES, UiLanguage } from "./lib/i18n";
+import {
+  I18nProvider,
+  parseUiLanguage,
+  pickDefaultVersionForLanguage,
+  UI_LANGUAGES,
+  UiLanguage,
+} from "./lib/i18n";
 import {
   createReadingGoal,
   getBookNameFromList,
@@ -147,6 +154,7 @@ export default function App() {
   // Modales
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [versionsModalOpen, setVersionsModalOpen] = useState(false);
+  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [versionsModalMode, setVersionsModalMode] = useState<"select" | "add_parallel">("select");
   const [exploreOpen, setExploreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -393,6 +401,7 @@ export default function App() {
       if (
         bookModalOpen ||
         versionsModalOpen ||
+        languageModalOpen ||
         exploreOpen ||
         searchOpen ||
         offlineOpen ||
@@ -1319,20 +1328,27 @@ export default function App() {
     api.savePreferences({ activeAiProjectId: projectId ?? "" }).catch(() => {});
   }, []);
 
-  const handleChangeUiLanguage = useCallback((nextLang: UiLanguage) => {
-    setUiLanguage(nextLang);
-    const meta = UI_LANGUAGES.find((l) => l.code === nextLang) ?? UI_LANGUAGES[0];
-    setAiConfig((prev) => {
-      const nextAi = { ...prev, responseLanguage: meta.aiLanguage };
-      api
-        .savePreferences({
-          uiLanguage: nextLang,
-          aiConfig: JSON.stringify(nextAi),
-        })
-        .catch(() => {});
-      return nextAi;
-    });
-  }, []);
+  const handleChangeUiLanguage = useCallback(
+    (nextLang: UiLanguage) => {
+      setUiLanguage(nextLang);
+      const meta = UI_LANGUAGES.find((l) => l.code === nextLang) ?? UI_LANGUAGES[0];
+      setAiConfig((prev) => {
+        const nextAi = { ...prev, responseLanguage: meta.aiLanguage };
+        api
+          .savePreferences({
+            uiLanguage: nextLang,
+            aiConfig: JSON.stringify(nextAi),
+          })
+          .catch(() => {});
+        return nextAi;
+      });
+      const defaultVer = pickDefaultVersionForLanguage(nextLang, versions);
+      if (defaultVer && defaultVer.id !== currentVersion) {
+        handleChangePrimaryVersion(defaultVer.id);
+      }
+    },
+    [versions, currentVersion, handleChangePrimaryVersion],
+  );
 
   const activeVersionShort =
     versions.find((v) => v.id === currentVersion)?.short_name ?? currentVersion.toUpperCase();
@@ -1387,6 +1403,7 @@ export default function App() {
         onOpenAiStudy={openAiStudyPage}
         onOpenAiSettings={() => setAiSettingsOpen(true)}
         onOpenVersions={openVersionsModalSelect}
+        onOpenLanguageModal={() => setLanguageModalOpen(true)}
         onOpenSearch={() => {
           closeAiPageIfOpen();
           setSearchOpen(true);
@@ -1437,6 +1454,7 @@ export default function App() {
           onSelectChapter={(b, c, v) => handleJumpVerse(b, c, v, false)}
           onOpenBooksModal={() => setBookModalOpen(true)}
           onOpenVersionsModal={openVersionsModalSelect}
+          onOpenLanguageModal={() => setLanguageModalOpen(true)}
           onOpenSearchModal={() => setSearchOpen(true)}
           onOpenBookInfo={handleOpenBookInfo}
           onToggleAudio={handleToggleAudioHeader}
@@ -1728,6 +1746,15 @@ export default function App() {
         config={aiConfig}
         onSaveConfig={handleSaveAiConfig}
         onClose={() => setAiSettingsOpen(false)}
+      />
+
+      <LanguageModal
+        open={languageModalOpen}
+        versions={versions}
+        currentVersionId={currentVersion}
+        onSelectLanguage={handleChangeUiLanguage}
+        onOpenVersions={openVersionsModalSelect}
+        onClose={() => setLanguageModalOpen(false)}
       />
 
       {/* Modale Comparer multi-versions d'un verset */}

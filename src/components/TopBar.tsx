@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ChevronsDown,
   Columns2,
+  Globe,
   Headphones,
   Info,
   Keyboard,
@@ -23,7 +24,7 @@ import {
 } from "lucide-react";
 import { BookInfo, ReaderSettings, SearchResult, ThemeMode, VersionInfo } from "../lib/types";
 import { api } from "../lib/api";
-import { UI_LANGUAGES, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 
 interface TopBarProps {
   versions: VersionInfo[];
@@ -43,6 +44,7 @@ interface TopBarProps {
   onSelectChapter: (bookNr: number, chapter: number, verse?: number) => void;
   onOpenBooksModal: () => void;
   onOpenVersionsModal: () => void;
+  onOpenLanguageModal: () => void;
   onOpenSearchModal: (initialQuery?: string) => void;
   onOpenBookInfo: () => void;
   onToggleAudio: () => void;
@@ -73,6 +75,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectChapter,
   onOpenBooksModal,
   onOpenVersionsModal,
+  onOpenLanguageModal,
   onOpenSearchModal,
   onOpenBookInfo,
   onToggleAudio,
@@ -84,7 +87,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenAiSettings,
   onUpdateSettings,
 }) => {
-  const { lang, setLang, t } = useI18n();
+  const { meta: uiLangMeta, t } = useI18n();
   const [comboOpen, setComboOpen] = useState(false);
   const [comboQuery, setComboQuery] = useState("");
   const [liveHits, setLiveHits] = useState<SearchResult[]>([]);
@@ -431,31 +434,25 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Langue de l'interface */}
-      <div className="space-y-1.5">
-        <div className="px-1 text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-          {t("nav.uiLanguage")}
-        </div>
-        <div
-          className="grid grid-cols-6 gap-1 rounded-full p-1"
-          style={{ backgroundColor: "var(--bg-secondary)" }}
-        >
-          {UI_LANGUAGES.map((l) => (
-            <button
-              key={l.code}
-              type="button"
-              onClick={() => setLang(l.code)}
-              className="h-8 rounded-full text-[11px] font-bold transition-all"
-              style={{
-                backgroundColor: lang === l.code ? "var(--inverse-bg-pure)" : "transparent",
-                color: lang === l.code ? "var(--inverse-fg)" : "var(--text-primary)",
-              }}
-              title={l.label}
-            >
-              {l.short}
-            </button>
-          ))}
-        </div>
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setAaOpen(false);
+          setMoreOpen(false);
+          onOpenLanguageModal();
+        }}
+        className="flex h-11 w-full items-center justify-between rounded-2xl px-4 text-xs font-medium transition-opacity hover:opacity-90 sm:text-sm"
+        style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)" }}
+      >
+        <span className="flex items-center gap-2.5">
+          <Globe className="h-4 w-4" style={{ color: "var(--blue)" }} />
+          <span>{t("nav.uiLanguage")}</span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: "var(--text-secondary)" }}>
+          {uiLangMeta.label}
+          <ChevronRight className="h-3.5 w-3.5" />
+        </span>
+      </button>
 
       {/* Interrupteurs groupés */}
       <div

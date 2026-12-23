@@ -8,16 +8,71 @@ export interface UiLanguageMeta {
   label: string;
   aiLanguage: string;
   dir: "ltr" | "rtl";
+  preferredVersionIds: readonly string[];
 }
 
 export const UI_LANGUAGES: readonly UiLanguageMeta[] = [
-  { code: "fr", short: "FR", label: "Français", aiLanguage: "Français", dir: "ltr" },
-  { code: "en", short: "EN", label: "English", aiLanguage: "English", dir: "ltr" },
-  { code: "es", short: "ES", label: "Español", aiLanguage: "Español", dir: "ltr" },
-  { code: "pt", short: "PT", label: "Português", aiLanguage: "Português", dir: "ltr" },
-  { code: "de", short: "DE", label: "Deutsch", aiLanguage: "Deutsch", dir: "ltr" },
-  { code: "ar", short: "AR", label: "العربية", aiLanguage: "العربية", dir: "rtl" },
+  {
+    code: "fr",
+    short: "FR",
+    label: "Français",
+    aiLanguage: "Français",
+    dir: "ltr",
+    preferredVersionIds: ["ls1910", "darby", "martin", "crampon"],
+  },
+  {
+    code: "en",
+    short: "EN",
+    label: "English",
+    aiLanguage: "English",
+    dir: "ltr",
+    preferredVersionIds: ["kjv", "web", "ylt"],
+  },
+  {
+    code: "es",
+    short: "ES",
+    label: "Español",
+    aiLanguage: "Español",
+    dir: "ltr",
+    preferredVersionIds: ["valera"],
+  },
+  {
+    code: "pt",
+    short: "PT",
+    label: "Português",
+    aiLanguage: "Português",
+    dir: "ltr",
+    preferredVersionIds: ["ara"],
+  },
+  {
+    code: "de",
+    short: "DE",
+    label: "Deutsch",
+    aiLanguage: "Deutsch",
+    dir: "ltr",
+    preferredVersionIds: ["lut"],
+  },
+  {
+    code: "ar",
+    short: "AR",
+    label: "العربية",
+    aiLanguage: "العربية",
+    dir: "rtl",
+    preferredVersionIds: ["svd"],
+  },
 ];
+
+export function pickDefaultVersionForLanguage<T extends { id: string; language: string }>(
+  lang: UiLanguage,
+  versions: T[],
+): T | null {
+  const meta = getUiLanguageMeta(lang);
+  for (const preferredId of meta.preferredVersionIds) {
+    const match = versions.find((v) => v.id === preferredId);
+    if (match) return match;
+  }
+  return versions.find((v) => v.language.toLowerCase().startsWith(lang)) ?? null;
+}
 
 export function parseUiLanguage(raw?: string): UiLanguage {
   const code = (raw ?? "").trim().toLowerCase();
@@ -219,6 +274,14 @@ const FR = {
   "aiSettings.responseLang": "Langue des réponses",
   "aiSettings.customInst": "Instructions personnalisées",
   "aiSettings.save": "Enregistrer",
+
+  // Language modal
+  "langModal.title": "Choisir la langue",
+  "langModal.subtitle": "L'interface, l'assistant IA et la version biblique par défaut s'adaptent automatiquement",
+  "langModal.defaultBible": "Bible par défaut",
+  "langModal.notInstalled": "Aucune Bible installée dans cette langue",
+  "langModal.manageVersions": "Télécharger d'autres versions & langues",
+  "langModal.active": "Active",
 } as const;
 
 export type TranslationKey = keyof typeof FR;
@@ -404,6 +467,13 @@ const EN: Dict = {
   "aiSettings.responseLang": "Response language",
   "aiSettings.customInst": "Custom instructions",
   "aiSettings.save": "Save",
+
+  "langModal.title": "Choose language",
+  "langModal.subtitle": "Interface, AI assistant, and default Bible version update automatically",
+  "langModal.defaultBible": "Default Bible",
+  "langModal.notInstalled": "No Bible installed in this language",
+  "langModal.manageVersions": "Download more versions & languages",
+  "langModal.active": "Active",
 };
 
 const ES: Dict = {
@@ -530,6 +600,12 @@ const ES: Dict = {
   "aiSettings.responseLang": "Idioma de las respuestas",
   "aiSettings.customInst": "Instrucciones personalizadas",
   "aiSettings.save": "Guardar",
+  "langModal.title": "Elegir idioma",
+  "langModal.subtitle": "La interfaz, el asistente IA y la Biblia predeterminada se actualizan automáticamente",
+  "langModal.defaultBible": "Biblia predeterminada",
+  "langModal.notInstalled": "Ninguna Biblia instalada en este idioma",
+  "langModal.manageVersions": "Descargar más versiones e idiomas",
+  "langModal.active": "Activa",
 };
 
 const PT: Dict = {
@@ -646,6 +722,12 @@ const PT: Dict = {
   "aiSettings.responseLang": "Idioma das respostas",
   "aiSettings.customInst": "Instruções personalizadas",
   "aiSettings.save": "Salvar",
+  "langModal.title": "Escolher idioma",
+  "langModal.subtitle": "A interface, o assistente IA e a Bíblia padrão mudam automaticamente",
+  "langModal.defaultBible": "Bíblia padrão",
+  "langModal.notInstalled": "Nenhuma Bíblia instalada neste idioma",
+  "langModal.manageVersions": "Baixar mais versões e idiomas",
+  "langModal.active": "Ativa",
 };
 
 const DE: Dict = {
@@ -764,6 +846,12 @@ const DE: Dict = {
   "aiSettings.responseLang": "Antwortsprache",
   "aiSettings.customInst": "Eigene Anweisungen",
   "aiSettings.save": "Speichern",
+  "langModal.title": "Sprache wählen",
+  "langModal.subtitle": "Oberfläche, KI-Assistent und Standard-Bibel passen sich automatisch an",
+  "langModal.defaultBible": "Standard-Bibel",
+  "langModal.notInstalled": "Keine Bibel in dieser Sprache installiert",
+  "langModal.manageVersions": "Weitere Versionen & Sprachen laden",
+  "langModal.active": "Aktiv",
 };
 
 const AR: Dict = {
@@ -882,6 +970,12 @@ const AR: Dict = {
   "aiSettings.responseLang": "لغة الإجابات",
   "aiSettings.customInst": "تعليمات مخصصة",
   "aiSettings.save": "حفظ",
+  "langModal.title": "اختر اللغة",
+  "langModal.subtitle": "تتغير الواجهة والمساعد الذكي والترجمة الافتراضية للكتاب المقدس تلقائيًا",
+  "langModal.defaultBible": "الترجمة الافتراضية",
+  "langModal.notInstalled": "لا توجد ترجمة مثبتة بهذه اللغة",
+  "langModal.manageVersions": "تنزيل ترجمات ولغات أخرى",
+  "langModal.active": "مفعّلة",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {
