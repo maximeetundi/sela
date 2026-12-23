@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { ReaderSettings, RecentChapter } from "../lib/types";
+import { UI_LANGUAGES, UiLanguage, useI18n } from "../lib/i18n";
 
 interface SidebarProps {
   collapsed: boolean;
@@ -92,6 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onUpdateSettings,
   onSelectRecent,
 }) => {
+  const { lang, meta, setLang, t } = useI18n();
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -153,8 +155,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               borderColor: "var(--border-subtle)",
               color: "var(--text-nav)",
             }}
-            title={collapsed ? "Déplier le menu" : "Replier le menu"}
-            aria-label={collapsed ? "Déplier le menu" : "Replier le menu"}
+            title={collapsed ? t("nav.expandMenu") : t("nav.collapseMenu")}
+            aria-label={collapsed ? t("nav.expandMenu") : t("nav.collapseMenu")}
           >
             {collapsed ? (
               <ChevronRight className="h-3.5 w-3.5" />
@@ -177,7 +179,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ color: "var(--text-nav)" }}
           >
             <Home className="h-[18px] w-[18px] shrink-0" />
-            <span className="truncate">Accueil</span>
+            <span className="truncate">{t("nav.home")}</span>
           </button>
 
           <button
@@ -196,7 +198,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }}
           >
             <BookOpen className="h-[18px] w-[18px] shrink-0" />
-            <span className="truncate">Bible</span>
+            <span className="truncate">{t("nav.bible")}</span>
           </button>
 
           <button
@@ -210,7 +212,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ color: "var(--text-nav)" }}
           >
             <Sun className="h-[18px] w-[18px] shrink-0" />
-            <span className="truncate">{collapsed ? "Jour" : "Verset du jour"}</span>
+            <span className="truncate">{collapsed ? t("nav.dailyShort") : t("nav.dailyVerse")}</span>
           </button>
         </nav>
 
@@ -221,7 +223,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
               style={{ color: "var(--text-muted)" }}
             >
-              Récentes
+              {t("nav.recents")}
             </div>
             <div className="space-y-0.5">
               {recents.slice(0, 6).map((r) => {
@@ -291,7 +293,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
               <Target className="h-[18px] w-[18px] shrink-0" />
-              <span className="truncate">{collapsed ? "Objectifs" : "Objectifs"}</span>
+              <span className="truncate">{t("nav.goals")}</span>
             </span>
             {!collapsed && goalsCount > 0 && (
               <span
@@ -317,7 +319,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ color: "var(--text-nav)" }}
           >
             <CheckSquare className="h-[18px] w-[18px] shrink-0" />
-            <span className="truncate">Plans</span>
+            <span className="truncate">{t("nav.plans")}</span>
           </button>
 
           <button
@@ -333,7 +335,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
               <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
-              <span className="truncate">{collapsed ? "Audio" : "Audio hors-ligne"}</span>
+              <span className="truncate">{collapsed ? t("nav.audioShort") : t("nav.offlineAudio")}</span>
             </span>
             {!collapsed && downloadedAudioCount > 0 && (
               <span
@@ -362,24 +364,61 @@ export const Sidebar: React.FC<SidebarProps> = ({
             title="Assistant IA (page dédiée)"
           >
             <Sparkles className="h-[18px] w-[18px] shrink-0" />
-            <span className="truncate">{collapsed ? "IA" : "Assistant IA"}</span>
+            <span className="truncate">{collapsed ? t("nav.aiShort") : t("nav.aiAssistant")}</span>
           </button>
         </div>
 
-        {/* Sélecteur langue/version en bas */}
-        <div className="p-2 pt-1">
+        {/* Sélecteur langue de l'interface + version en bas */}
+        <div className="space-y-1 p-2 pt-1">
+          {collapsed ? (
+            <button
+              type="button"
+              onClick={() => {
+                const idx = UI_LANGUAGES.findIndex((l) => l.code === lang);
+                setLang(UI_LANGUAGES[(idx + 1) % UI_LANGUAGES.length].code);
+              }}
+              className="flex h-9 w-full items-center justify-center rounded-xl text-[11px] font-bold transition-colors hover:bg-white/10"
+              style={{ color: "var(--text-nav)" }}
+              title={`${t("nav.uiLanguage")} : ${meta.label}`}
+            >
+              {meta.short}
+            </button>
+          ) : (
+            <label
+              className="flex h-9 w-full items-center justify-between gap-2 rounded-xl px-3 text-[12px] font-medium transition-colors hover:bg-white/10"
+              style={{ color: "var(--text-nav)" }}
+              title={t("nav.uiLanguage")}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Globe className="h-[15px] w-[15px] shrink-0 opacity-80" />
+                <select
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as UiLanguage)}
+                  className="cursor-pointer bg-transparent text-[12px] font-semibold outline-none"
+                  style={{ color: "var(--text-primary)" }}
+                  aria-label={t("nav.uiLanguage")}
+                >
+                  {UI_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code} style={{ backgroundColor: "#1a1b1e", color: "#fff" }}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            </label>
+          )}
           <button
             type="button"
             onClick={onOpenVersions}
-            className={`flex h-10 w-full items-center rounded-xl transition-colors hover:bg-white/10 ${
+            className={`flex h-9 w-full items-center rounded-xl transition-colors hover:bg-white/10 ${
               collapsed ? "justify-center px-1" : "justify-between px-3 text-[12px] font-medium"
             }`}
-            style={{ color: "var(--text-nav)" }}
-            title="Versions & langues gratuites"
+            style={{ color: "var(--text-secondary)" }}
+            title={t("topbar.versionsAndLangs")}
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <Globe className="h-[16px] w-[16px] shrink-0" />
-              {!collapsed && <span className="truncate">Français • {currentVersionShort}</span>}
+              <BookOpen className="h-[15px] w-[15px] shrink-0" />
+              {!collapsed && <span className="truncate">{currentVersionShort}</span>}
             </span>
           </button>
         </div>
@@ -452,7 +491,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   style={{ color: "var(--text-nav)" }}
                 >
                   <Home className="h-[18px] w-[18px] shrink-0" />
-                  <span>Accueil</span>
+                  <span>{t("nav.home")}</span>
                 </button>
                 <button
                   type="button"
@@ -468,7 +507,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   }}
                 >
                   <BookOpen className="h-[18px] w-[18px] shrink-0" />
-                  <span>Bible</span>
+                  <span>{t("nav.bible")}</span>
                 </button>
                 <button
                   type="button"
@@ -477,7 +516,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   style={{ color: "var(--text-nav)" }}
                 >
                   <Sun className="h-[18px] w-[18px] shrink-0" />
-                  <span>Verset du jour</span>
+                  <span>{t("nav.dailyVerse")}</span>
                 </button>
                 <button
                   type="button"
@@ -487,7 +526,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <span className="flex items-center gap-3">
                     <Target className="h-[18px] w-[18px] shrink-0" />
-                    <span>Objectifs de lecture</span>
+                    <span>{t("nav.goals")}</span>
                   </span>
                   {goalsCount > 0 && (
                     <span
@@ -508,7 +547,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   style={{ color: "var(--text-nav)" }}
                 >
                   <CheckSquare className="h-[18px] w-[18px] shrink-0" />
-                  <span>Plans</span>
+                  <span>{t("nav.plans")}</span>
                 </button>
                 <button
                   type="button"
@@ -518,7 +557,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <span className="flex items-center gap-3">
                     <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
-                    <span>Audio hors-ligne</span>
+                    <span>{t("nav.offlineAudio")}</span>
                   </span>
                   {downloadedAudioCount > 0 && (
                     <span
@@ -540,7 +579,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Outils de lecture
+                  {t("nav.tools")}
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <button
@@ -550,7 +589,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     style={{ color: "var(--text-nav)" }}
                   >
                     <Search className="h-[18px] w-[18px] shrink-0" />
-                    <span>Rechercher</span>
+                    <span>{t("nav.search")}</span>
                   </button>
                   <button
                     type="button"
@@ -623,6 +662,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               </div>
 
+              {/* Langue de l'interface */}
+              <div
+                className="border-t pt-3"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <div
+                  className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {t("nav.uiLanguage")}
+                </div>
+                <div className="grid grid-cols-6 gap-1 rounded-full p-1" style={{ backgroundColor: "var(--bg-secondary)" }}>
+                  {UI_LANGUAGES.map((l) => (
+                    <button
+                      key={l.code}
+                      type="button"
+                      onClick={() => setLang(l.code)}
+                      className="h-8 rounded-full text-[11px] font-bold transition-all"
+                      style={{
+                        backgroundColor: lang === l.code ? "var(--inverse-bg-pure)" : "transparent",
+                        color: lang === l.code ? "var(--inverse-fg)" : "var(--text-primary)",
+                      }}
+                      title={l.label}
+                    >
+                      {l.short}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Apparence */}
               <div
                 className="border-t pt-3"
@@ -632,7 +701,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Apparence
+                  {t("nav.appearance")}
                 </div>
                 <div
                   className="grid grid-cols-3 rounded-full p-1"
@@ -640,24 +709,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   {(
                     [
-                      { id: "dark", label: "Sombre" },
-                      { id: "light", label: "Clair" },
-                      { id: "sepia", label: "Sépia" },
+                      { id: "dark", label: t("theme.dark") },
+                      { id: "light", label: t("theme.light") },
+                      { id: "sepia", label: t("theme.sepia") },
                     ] as const
-                  ).map((t) => (
+                  ).map((th) => (
                     <button
-                      key={t.id}
+                      key={th.id}
                       type="button"
-                      onClick={() => onUpdateSettings({ theme: t.id })}
+                      onClick={() => onUpdateSettings({ theme: th.id })}
                       className="h-8 rounded-full text-xs font-semibold transition-all"
                       style={{
                         backgroundColor:
-                          settings.theme === t.id ? "var(--inverse-bg-pure)" : "transparent",
+                          settings.theme === th.id ? "var(--inverse-bg-pure)" : "transparent",
                         color:
-                          settings.theme === t.id ? "var(--inverse-fg)" : "var(--text-primary)",
+                          settings.theme === th.id ? "var(--inverse-fg)" : "var(--text-primary)",
                       }}
                     >
-                      {t.label}
+                      {th.label}
                     </button>
                   ))}
                 </div>
@@ -673,7 +742,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Récentes
+                    {t("nav.recents")}
                   </div>
                   <div className="space-y-0.5">
                     {recents.slice(0, 6).map((r) => {

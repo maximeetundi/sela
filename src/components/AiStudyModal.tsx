@@ -50,6 +50,7 @@ import {
 } from "../lib/ai";
 import { api } from "../lib/api";
 import { parseBibleReferences } from "../lib/bibleRefs";
+import { useI18n } from "../lib/i18n";
 
 export type AiDisplayMode = "modal" | "page" | "docked" | "minimized";
 
@@ -424,29 +425,6 @@ function renderRichMarkdown(
   return <div style={{ color: "var(--text-body)" }}>{blocks}</div>;
 }
 
-const FOLLOW_UP_CHIPS: { label: string; mode: AiStudyMode; prompt: string }[] = [
-  {
-    label: "Approfondir",
-    mode: "custom",
-    prompt: "Approfondis les nuances du texte et les mots clés importants de ta réponse précédente.",
-  },
-  {
-    label: "Contexte",
-    mode: "context",
-    prompt: "Explique le contexte historique et littéraire qui éclaire ce passage.",
-  },
-  {
-    label: "Application",
-    mode: "custom",
-    prompt: "Donne-moi 3 applications concrètes et simples pour ma vie quotidienne.",
-  },
-  {
-    label: "Prière",
-    mode: "meditate",
-    prompt: "Propose une courte prière personnelle inspirée de notre échange et de ce passage.",
-  },
-];
-
 export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   target,
   aiConfig,
@@ -461,6 +439,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   onJumpToPassage,
   onClose,
 }) => {
+  const { lang, meta: uiLangMeta, t } = useI18n();
   const isPageMode = displayMode === "page";
   const isDockedMode = displayMode === "docked";
   const isMinimizedMode = displayMode === "minimized";
@@ -994,27 +973,40 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   };
 
   const isOldTestament = activePassage.bookNr >= 1 && activePassage.bookNr <= 39;
-  const origLangShort = isOldTestament ? "Hébreu" : "Grec";
-  const origLangFull = isOldTestament
-    ? "hébreu (Ancien Testament)"
-    : "grec koinè (Nouveau Testament)";
+  const origLangShort = isOldTestament ? t("ai.hebrewShort") : t("ai.greekShort");
+  const origLangFull = isOldTestament ? t("ai.hebrewFull") : t("ai.greekFull");
+  const targetLangName = aiConfig.responseLanguage || uiLangMeta.aiLanguage;
 
   const followUpChips: { label: string; mode: AiStudyMode; prompt: string }[] = [
-    ...FOLLOW_UP_CHIPS,
     {
-      label: `${origLangShort} → FR`,
-      mode: "interlinear",
-      prompt: `Donne le texte original de ${refLabel} en ${origLangFull} avec translittération, puis un tableau mot à mot en français (Original | Translittération | Mot à mot FR | Nuance) et les mots clés importants.`,
+      label: t("ai.chipDeepen"),
+      mode: "custom",
+      prompt: `Approfondis les nuances du texte et les mots clés importants de ta réponse précédente (réponds en ${targetLangName}).`,
     },
     {
-      label: `${origLangShort} → EN`,
-      mode: "interlinear",
-      prompt: `Donne le texte original de ${refLabel} en ${origLangFull} avec translittération, puis un tableau mot à mot en anglais (Original | Transliteration | Literal English | Nuance) avec de brèves notes en français.`,
+      label: t("ai.chipContext"),
+      mode: "context",
+      prompt: `Explique le contexte historique et littéraire qui éclaire ce passage (réponds en ${targetLangName}).`,
     },
     {
-      label: `Texte ${origLangShort}`,
+      label: t("ai.chipApply"),
+      mode: "custom",
+      prompt: `Donne-moi 3 applications concrètes et simples pour ma vie quotidienne (réponds en ${targetLangName}).`,
+    },
+    {
+      label: t("ai.chipPrayer"),
+      mode: "meditate",
+      prompt: `Propose une courte prière personnelle inspirée de notre échange et de ce passage (réponds en ${targetLangName}).`,
+    },
+    {
+      label: `${origLangShort} → ${lang.toUpperCase()}`,
       mode: "interlinear",
-      prompt: `Affiche uniquement ${refLabel} dans sa langue originale (${origLangFull}) avec translittération phonétique lisible et une explication courte des 2 à 3 termes originaux majeurs.`,
+      prompt: `Présente le texte original de ${refLabel} en ${origLangFull} avec translittération phonétique, puis un tableau mot à mot en ${targetLangName} (Original | Translittération | Mot à mot (${targetLangName}) | Nuance) et les mots clés importants. Réponds en ${targetLangName}.`,
+    },
+    {
+      label: t("ai.chipOriginal", { orig: origLangShort }),
+      mode: "interlinear",
+      prompt: `Affiche ${refLabel} dans sa langue originale (${origLangFull}) avec translittération phonétique lisible et une explication courte des 2 à 3 termes originaux majeurs en ${targetLangName}.`,
     },
   ];
 
@@ -1026,45 +1018,45 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     icon: React.FC<{ className?: string }>;
   }[] = [
     {
-      title: "Expliquer ce passage",
-      subtitle: "Résumé, mots clés et sens principal",
+      title: t("ai.cardExplain"),
+      subtitle: t("ai.cardExplainSub"),
       mode: "explain",
-      prompt: `Explique clairement ${refLabel} (résumé simple, mots clés et message principal).`,
+      prompt: `Explique clairement ${refLabel} (résumé simple, mots clés et message principal). Réponds en ${targetLangName}.`,
       icon: BookOpen,
     },
     {
-      title: "Contexte historique",
-      subtitle: "Auteur, époque et cadre littéraire",
+      title: t("ai.cardContext"),
+      subtitle: t("ai.cardContextSub"),
       mode: "context",
-      prompt: `Présente le contexte historique, culturel et littéraire de ${refLabel}.`,
+      prompt: `Présente le contexte historique, culturel et littéraire de ${refLabel}. Réponds en ${targetLangName}.`,
       icon: Compass,
     },
     {
-      title: `${origLangShort} • Mot à mot (FR)`,
-      subtitle: `Texte en ${origLangShort.toLowerCase()}, translittération et traduction littérale`,
+      title: `${origLangShort} • ${t("ai.wordForWord")}`,
+      subtitle: t("ai.cardInterlinearSub", { orig: origLangShort, lang: targetLangName }),
       mode: "interlinear",
-      prompt: `Présente ${refLabel} en ${origLangFull} avec translittération phonétique, puis une traduction mot à mot (interlinéaire) en français dans un tableau Markdown (Original | Translittération | Mot à mot FR | Nuance), suivie des mots clés essentiels.`,
+      prompt: `Présente ${refLabel} en ${origLangFull} avec translittération phonétique, puis une traduction mot à mot (interlinéaire) en ${targetLangName} dans un tableau Markdown (Original | Translittération | Mot à mot (${targetLangName}) | Nuance), suivie des mots clés essentiels. Réponds en ${targetLangName}.`,
       icon: Languages,
     },
     {
-      title: `${origLangShort} • Word-for-word (EN)`,
-      subtitle: `Original ${origLangShort.toLowerCase()} & literal English gloss`,
+      title: t("ai.cardOriginal", { orig: origLangShort }),
+      subtitle: t("ai.cardOriginalSub", { orig: origLangShort }),
       mode: "interlinear",
-      prompt: `Présente ${refLabel} en ${origLangFull} avec translittération phonétique, puis une traduction mot à mot en anglais (literal English word-for-word gloss) dans un tableau Markdown (Original | Transliteration | Literal English | Nuance), avec de brèves explications.`,
+      prompt: `Affiche ${refLabel} dans sa langue originale (${origLangFull}) avec translittération phonétique lisible et une courte analyse en ${targetLangName} des 2 à 4 termes originaux les plus importants.`,
       icon: Globe,
     },
     {
-      title: "Méditer & prier",
-      subtitle: "Introspection douce et prière guidée",
+      title: t("ai.cardMeditate"),
+      subtitle: t("ai.cardMeditateSub"),
       mode: "meditate",
-      prompt: `Accompagne ma méditation personnelle sur ${refLabel} avec des questions et une courte prière.`,
+      prompt: `Accompagne ma méditation personnelle sur ${refLabel} avec des questions et une courte prière. Réponds en ${targetLangName}.`,
       icon: Heart,
     },
     {
-      title: "Plan & points clés",
-      subtitle: "Structure claire en 3 idées fortes",
+      title: t("ai.cardOutline"),
+      subtitle: t("ai.cardOutlineSub"),
       mode: "custom",
-      prompt: `Fais un plan structuré et les 3 points essentiels à retenir de ${refLabel}.`,
+      prompt: `Fais un plan structuré et les 3 points essentiels à retenir de ${refLabel}. Réponds en ${targetLangName}.`,
       icon: ListTree,
     },
   ];
@@ -1095,8 +1087,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
           )}
           <span className="truncate">
             {activeFilterProject
-              ? `Nouveau • ${activeFilterProject.name}`
-              : "Nouvelle conversation"}
+              ? `${t("ai.newShort")} • ${activeFilterProject.name}`
+              : t("ai.newConversation")}
           </span>
         </button>
         <button
@@ -1124,7 +1116,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             type="text"
             value={historySearch}
             onChange={(e) => setHistorySearch(e.target.value)}
-            placeholder="Rechercher un échange..."
+            placeholder={t("ai.searchPlaceholder")}
             className="w-full bg-transparent text-xs outline-none"
             style={{ color: "var(--text-primary)" }}
           />
@@ -1151,7 +1143,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             className="text-[10px] font-bold uppercase tracking-wider"
             style={{ color: "var(--text-muted)" }}
           >
-            Projets
+            {t("ai.projects")}
           </span>
           <button
             type="button"
@@ -1177,7 +1169,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
           >
             <span className="flex min-w-0 items-center gap-2">
               <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
-              <span className="truncate font-medium">Toutes les conversations</span>
+              <span className="truncate font-medium">{t("ai.allConversations")}</span>
             </span>
             <span className="shrink-0 text-[10px]" style={{ color: "var(--text-muted)" }}>
               {conversations.length}
@@ -1395,7 +1387,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
           color: "var(--text-muted)",
         }}
       >
-        Historique 100 % local • SQLite
+        {t("ai.localHistory")}
       </div>
     </div>
   );
@@ -1677,7 +1669,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   aria-label="Ancrer en côté"
                 >
                   <PanelRight className="h-3.5 w-3.5" />
-                  <span className="hidden xl:inline">En côté</span>
+                  <span className="hidden xl:inline">{t("ai.dockRight")}</span>
                 </button>
               )}
               {onChangeDisplayMode && (
@@ -1705,14 +1697,14 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   {isPageMode ? (
                     <>
                       <Minimize2 className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Flottant</span>
+                      <span className="hidden sm:inline">{t("ai.floating")}</span>
                     </>
                   ) : isDockedMode ? (
                     <Maximize2 className="h-3.5 w-3.5" />
                   ) : (
                     <>
                       <Maximize2 className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Pleine page</span>
+                      <span className="hidden sm:inline">{t("ai.fullPage")}</span>
                     </>
                   )}
                 </button>
@@ -1911,7 +1903,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     className="text-lg font-bold tracking-tight sm:text-xl"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    Étudier {refLabel}
+                    {t("ai.studyTitle", { ref: refLabel })}
                   </h2>
                   {currentChatProject && (
                     <div
@@ -2067,7 +2059,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                             ) : (
                               <Copy className="h-3 w-3" />
                             )}
-                            <span>{copiedId === msg.id ? "Copié" : "Copier"}</span>
+                            <span>{copiedId === msg.id ? t("reader.copied") : t("reader.copy")}</span>
                           </button>
 
                           {onSaveAsNote && (
@@ -2087,7 +2079,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                               style={{ color: "var(--text-muted)" }}
                             >
                               <StickyNote className="h-3 w-3" />
-                              <span>Enregistrer en note</span>
+                              <span>{t("ai.saveAsNote")}</span>
                             </button>
                           )}
 
@@ -2099,7 +2091,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                               style={{ color: "var(--text-muted)" }}
                             >
                               <RefreshCw className="h-3 w-3" />
-                              <span>Régénérer</span>
+                              <span>{t("ai.regenerate")}</span>
                             </button>
                           )}
 
@@ -2136,7 +2128,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     }}
                   >
                     <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: "var(--blue)" }} />
-                    <span>Réflexion en cours avec {meta.label}...</span>
+                    <span>{t("ai.thinking", { provider: meta.label })}</span>
                   </div>
                 </div>
               )}
@@ -2233,7 +2225,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleTextareaKeyDown}
-                  placeholder={`Poser une question sur ${refLabel}...`}
+                  placeholder={t("ai.inputPlaceholder", { ref: refLabel })}
                   className="max-h-[140px] flex-1 resize-none bg-transparent py-1.5 text-sm leading-relaxed outline-none"
                   style={{ color: "var(--text-primary)" }}
                 />
@@ -2252,9 +2244,9 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                 className="mt-1.5 flex items-center justify-between px-1 text-[10px]"
                 style={{ color: "var(--text-muted)" }}
               >
-                <span>Entrée pour envoyer • Maj+Entrée pour un saut de ligne</span>
+                <span>{t("ai.composerHint")}</span>
                 <span className="hidden sm:inline">
-                  {activeConvId ? "Sauvegardé automatiquement" : "Nouvelle session"}
+                  {activeConvId ? t("ai.autoSaved") : t("ai.newSession")}
                 </span>
               </div>
             </div>

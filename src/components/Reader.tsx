@@ -24,6 +24,7 @@ import {
   ReaderSettings,
   VersionInfo,
 } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface ReaderProps {
   chapter: ChapterResponse | null;
@@ -129,6 +130,7 @@ export const Reader: React.FC<ReaderProps> = ({
   onOpenVersionsModal,
   activeGoalFooter,
 }) => {
+  const { t } = useI18n();
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [parallelViewMode, setParallelViewMode] = useState<"aligned" | "columns">("aligned");
   const [copied, setCopied] = useState(false);
@@ -498,7 +500,7 @@ export const Reader: React.FC<ReaderProps> = ({
                       className="truncate text-xs font-bold tracking-tight sm:text-[13px]"
                       style={{ color: "var(--text-primary)" }}
                     >
-                      Comparaison
+                      {t("reader.comparison")}
                     </span>
                     <span
                       className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums"
@@ -541,7 +543,7 @@ export const Reader: React.FC<ReaderProps> = ({
                         aria-label="Aligné verset par verset"
                       >
                         <AlignJustify className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">Verset</span>
+                        <span className="hidden sm:inline">{t("reader.verse")}</span>
                       </button>
                       <button
                         type="button"
@@ -561,7 +563,7 @@ export const Reader: React.FC<ReaderProps> = ({
                         aria-label="Colonnes continues"
                       >
                         <Columns2 className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">Continu</span>
+                        <span className="hidden sm:inline">{t("reader.continuous")}</span>
                       </button>
                     </div>
 
@@ -578,7 +580,7 @@ export const Reader: React.FC<ReaderProps> = ({
                       aria-label="Ajouter une version"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Ajouter</span>
+                      <span className="hidden sm:inline">{t("reader.add")}</span>
                     </button>
 
                     {/* Catalogue langues */}
@@ -881,11 +883,13 @@ export const Reader: React.FC<ReaderProps> = ({
                 </span>
                 <div className="min-w-0">
                   <div className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
-                    Étudier tout ce chapitre avec l&apos;IA
+                    {t("reader.studyChapterTitle")}
                   </div>
                   <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                    {chapter.book_name} {chapter.chapter} ({chapter.verses.length} versets) •
-                    Expliquer, contextualiser ou méditer
+                    {t("reader.studyChapterSub", {
+                      ref: `${chapter.book_name} ${chapter.chapter}`,
+                      count: chapter.verses.length,
+                    })}
                   </div>
                 </div>
               </div>
@@ -896,7 +900,7 @@ export const Reader: React.FC<ReaderProps> = ({
                 style={{ backgroundColor: "var(--blue)" }}
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Étudier le chapitre</span>
+                <span>{t("reader.studyChapterBtn")}</span>
               </button>
             </div>
 
@@ -1043,7 +1047,7 @@ export const Reader: React.FC<ReaderProps> = ({
               title="Démarrer l'audio à partir de ce verset"
             >
               <Headphones className="h-4 w-4" />
-              <span>Écouter</span>
+              <span>{t("reader.listen")}</span>
             </button>
             <button
               type="button"
@@ -1065,7 +1069,7 @@ export const Reader: React.FC<ReaderProps> = ({
               title="Expliquer, contextualiser ou méditer avec l'IA"
             >
               <Sparkles className="h-4 w-4" />
-              <span>IA</span>
+              <span>{t("reader.ai")}</span>
             </button>
             <button
               type="button"
@@ -1084,7 +1088,9 @@ export const Reader: React.FC<ReaderProps> = ({
             >
               <StickyNote className="h-4 w-4" />
               <span>
-                {bookmarksByVerse.get(selectedVerses[0])?.note?.trim() ? "Modifier" : "Note"}
+                {bookmarksByVerse.get(selectedVerses[0])?.note?.trim()
+                  ? t("reader.edit")
+                  : t("reader.note")}
               </span>
             </button>
             <button
@@ -1094,7 +1100,7 @@ export const Reader: React.FC<ReaderProps> = ({
               style={{ backgroundColor: "var(--bg-tile)", color: "var(--text-primary)" }}
             >
               <Link2 className="h-4 w-4" />
-              <span>Références</span>
+              <span>{t("reader.refs")}</span>
             </button>
             <button
               type="button"
@@ -1103,7 +1109,7 @@ export const Reader: React.FC<ReaderProps> = ({
               style={{ backgroundColor: "var(--bg-tile)", color: "var(--text-primary)" }}
             >
               <Columns2 className="h-4 w-4" />
-              <span>Comparer</span>
+              <span>{t("reader.compare")}</span>
             </button>
             <button
               type="button"
@@ -1115,7 +1121,7 @@ export const Reader: React.FC<ReaderProps> = ({
               }}
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              <span>{copied ? "Copié" : "Copier"}</span>
+              <span>{copied ? t("reader.copied") : t("reader.copy")}</span>
             </button>
           </div>
         </div>

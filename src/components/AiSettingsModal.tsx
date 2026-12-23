@@ -22,6 +22,7 @@ import {
   AiProviderProfile,
   getProviderMeta,
 } from "../lib/ai";
+import { useI18n } from "../lib/i18n";
 
 interface AiSettingsModalProps {
   open: boolean;
@@ -36,6 +37,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   onSaveConfig,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<AiConfig>(config);
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -154,9 +156,9 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               <Sparkles className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-base font-bold leading-tight">Paramètres IA &amp; Modèles</h2>
+              <h2 className="text-base font-bold leading-tight">{t("aiSettings.title")}</h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Modèles locaux (privés, hors-ligne) ou fournisseurs cloud • clés stockées uniquement en local
+                {t("aiSettings.subtitle")}
               </p>
             </div>
           </div>

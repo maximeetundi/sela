@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import { BookInfo, Bookmark, CrossReferenceItem } from "../lib/types";
 
 interface CompanionPanelProps {
@@ -75,6 +76,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   onAudioChanged,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [subview, setSubview] = useState<"main" | "about">("main");
   const [query, setQuery] = useState("");
   const [noteQuery, setNoteQuery] = useState("");
@@ -205,8 +207,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
         <div className="flex h-full items-center gap-5">
           {(
             [
-              ["explorer", "Explorer"],
-              ["notes", `Notes${bookmarks.length ? ` (${bookmarks.length})` : ""}`],
+              ["explorer", t("companion.explorer")],
+              ["notes", `${t("companion.notes")}${bookmarks.length ? ` (${bookmarks.length})` : ""}`],
             ] as const
           ).map(([id, label]) => {
             const active = tab === id;

@@ -20,6 +20,7 @@ import { VersionsModal } from "./components/VersionsModal";
 import { useAutoScroll } from "./hooks/useAutoScroll";
 import { AiConfig, DEFAULT_AI_CONFIG, parseAiConfig } from "./lib/ai";
 import { api } from "./lib/api";
+import { I18nProvider, parseUiLanguage, UI_LANGUAGES, UiLanguage } from "./lib/i18n";
 import {
   createReadingGoal,
   getBookNameFromList,
@@ -157,6 +158,7 @@ export default function App() {
   const [aiStudyTarget, setAiStudyTarget] = useState<AiStudyTarget | null>(null);
   const [aiDisplayMode, setAiDisplayMode] = useState<AiDisplayMode>("modal");
   const [activeAiProjectId, setActiveAiProjectId] = useState<string | null>(null);
+  const [uiLanguage, setUiLanguage] = useState<UiLanguage>("fr");
   const [compareState, setCompareState] = useState<{
     verses: number[];
     items: { versionShort: string; lang: string; text: string }[];
@@ -264,6 +266,7 @@ export default function App() {
         setActiveGoalId(prefs.activeReadingGoalId || null);
         setAiConfig(parseAiConfig(prefs.aiConfig));
         setActiveAiProjectId(prefs.activeAiProjectId || null);
+        setUiLanguage(parseUiLanguage(prefs.uiLanguage));
         if (prefs.sidebarCollapsed === "true") setSidebarCollapsed(true);
 
         const initialVersion =
@@ -1316,6 +1319,21 @@ export default function App() {
     api.savePreferences({ activeAiProjectId: projectId ?? "" }).catch(() => {});
   }, []);
 
+  const handleChangeUiLanguage = useCallback((nextLang: UiLanguage) => {
+    setUiLanguage(nextLang);
+    const meta = UI_LANGUAGES.find((l) => l.code === nextLang) ?? UI_LANGUAGES[0];
+    setAiConfig((prev) => {
+      const nextAi = { ...prev, responseLanguage: meta.aiLanguage };
+      api
+        .savePreferences({
+          uiLanguage: nextLang,
+          aiConfig: JSON.stringify(nextAi),
+        })
+        .catch(() => {});
+      return nextAi;
+    });
+  }, []);
+
   const activeVersionShort =
     versions.find((v) => v.id === currentVersion)?.short_name ?? currentVersion.toUpperCase();
   const isAiPageOpen = aiStudyTarget !== null && aiDisplayMode === "page";
@@ -1325,6 +1343,7 @@ export default function App() {
   }, [isAiPageOpen]);
 
   return (
+    <I18nProvider lang={uiLanguage} onChangeLang={handleChangeUiLanguage}>
     <div
       className="flex min-h-screen w-full overflow-x-clip"
       style={{ backgroundColor: "var(--bg-canvas)" }}
@@ -1777,5 +1796,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </I18nProvider>
   );
 }

@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { BookInfo, ReaderSettings, SearchResult, ThemeMode, VersionInfo } from "../lib/types";
 import { api } from "../lib/api";
+import { UI_LANGUAGES, useI18n } from "../lib/i18n";
 
 interface TopBarProps {
   versions: VersionInfo[];
@@ -83,6 +84,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenAiSettings,
   onUpdateSettings,
 }) => {
+  const { lang, setLang, t } = useI18n();
   const [comboOpen, setComboOpen] = useState(false);
   const [comboQuery, setComboQuery] = useState("");
   const [liveHits, setLiveHits] = useState<SearchResult[]>([]);
@@ -313,9 +315,9 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           {(
             [
-              { id: "sm", label: "Petit", size: 16, cls: "text-xs" },
-              { id: "md", label: "Normal", size: 20, cls: "text-sm" },
-              { id: "lg", label: "Grand", size: 24, cls: "text-base" },
+              { id: "sm", label: t("topbar.small"), size: 16, cls: "text-xs" },
+              { id: "md", label: t("topbar.normal"), size: 20, cls: "text-sm" },
+              { id: "lg", label: t("topbar.large"), size: 24, cls: "text-base" },
             ] as const
           ).map((opt) => {
             const active = fontStep === opt.id;
@@ -340,7 +342,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Interlignage */}
       <div className="space-y-1.5">
         <div className="px-1 text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-          Interlignage
+          {t("topbar.lineHeight")}
         </div>
         <div
           className="grid grid-cols-3 rounded-full p-1"
@@ -348,9 +350,9 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           {(
             [
-              { label: "Compact", value: 1.55 },
-              { label: "Confort", value: 1.8 },
-              { label: "Aéré", value: 2.15 },
+              { label: t("topbar.compact"), value: 1.55 },
+              { label: t("topbar.comfort"), value: 1.8 },
+              { label: t("topbar.airy"), value: 2.15 },
             ] as const
           ).map((opt) => {
             const active = Math.abs(settings.lineHeight - opt.value) < 0.1;
@@ -408,24 +410,51 @@ export const TopBar: React.FC<TopBarProps> = ({
       >
         {(
           [
-            { id: "dark", label: "Sombre" },
-            { id: "light", label: "Clair" },
-            { id: "sepia", label: "Sépia" },
+            { id: "dark", label: t("theme.dark") },
+            { id: "light", label: t("theme.light") },
+            { id: "sepia", label: t("theme.sepia") },
           ] as const
-        ).map((t) => (
+        ).map((th) => (
           <button
-            key={t.id}
+            key={th.id}
             type="button"
-            onClick={() => onUpdateSettings({ theme: t.id })}
+            onClick={() => onUpdateSettings({ theme: th.id })}
             className="h-8 rounded-full text-xs font-semibold"
             style={{
-              backgroundColor: settings.theme === t.id ? "var(--inverse-bg-pure)" : "transparent",
-              color: settings.theme === t.id ? "var(--inverse-fg)" : "var(--text-primary)",
+              backgroundColor: settings.theme === th.id ? "var(--inverse-bg-pure)" : "transparent",
+              color: settings.theme === th.id ? "var(--inverse-fg)" : "var(--text-primary)",
             }}
           >
-            {t.label}
+            {th.label}
           </button>
         ))}
+      </div>
+
+      {/* Langue de l'interface */}
+      <div className="space-y-1.5">
+        <div className="px-1 text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+          {t("nav.uiLanguage")}
+        </div>
+        <div
+          className="grid grid-cols-6 gap-1 rounded-full p-1"
+          style={{ backgroundColor: "var(--bg-secondary)" }}
+        >
+          {UI_LANGUAGES.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              onClick={() => setLang(l.code)}
+              className="h-8 rounded-full text-[11px] font-bold transition-all"
+              style={{
+                backgroundColor: lang === l.code ? "var(--inverse-bg-pure)" : "transparent",
+                color: lang === l.code ? "var(--inverse-fg)" : "var(--text-primary)",
+              }}
+              title={l.label}
+            >
+              {l.short}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Interrupteurs groupés */}
@@ -439,7 +468,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="flex h-11 w-full items-center justify-between border-b px-4 text-xs font-medium sm:text-sm"
           style={{ borderColor: "var(--border-subtle)" }}
         >
-          <span>Numéros de versets</span>
+          <span>{t("topbar.verseNumbers")}</span>
           <span
             className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
             style={{
@@ -914,7 +943,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       style={{ color: "var(--blue)" }}
                     >
                       <Sparkles className="h-4 w-4" />
-                      <span>Étudier ce chapitre entier</span>
+                      <span>{t("topbar.studyWholeChapter")}</span>
                     </button>
                     <button
                       type="button"
@@ -926,7 +955,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       style={{ color: "var(--blue)" }}
                     >
                       <Sparkles className="h-4 w-4" />
-                      <span>Paramètres IA &amp; modèles</span>
+                      <span>{t("topbar.aiSettingsModels")}</span>
                     </button>
                     <button
                       type="button"
@@ -938,7 +967,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       style={{ color: parallelEnabled ? "var(--accent)" : "var(--text-primary)" }}
                     >
                       <Columns2 className="h-4 w-4" />
-                      <span>{parallelEnabled ? "Quitter le mode parallèle" : "En parallèle"}</span>
+                      <span>{parallelEnabled ? t("topbar.exitParallel") : t("topbar.parallel")}</span>
                     </button>
                     <button
                       type="button"
@@ -949,7 +978,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-white/10"
                     >
                       <Maximize2 className="h-4 w-4" />
-                      <span>Plein écran</span>
+                      <span>{t("topbar.fullscreen")}</span>
                     </button>
                     <button
                       type="button"
@@ -961,7 +990,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       style={{ color: autoScrollEnabled ? "var(--accent)" : "var(--text-primary)" }}
                     >
                       <ChevronsDown className="h-4 w-4" />
-                      <span>Défilement automatique</span>
+                      <span>{t("nav.autoScroll")}</span>
                     </button>
                     <button
                       type="button"
@@ -973,7 +1002,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-white/10"
                     >
                       <span className="w-4 text-center font-serif-reader text-sm font-bold">AA</span>
-                      <span>Paramètres de lecture</span>
+                      <span>{t("topbar.readingSettings")}</span>
                     </button>
                     <button
                       type="button"
@@ -981,7 +1010,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-white/10"
                     >
                       <Keyboard className="h-4 w-4" />
-                      <span>Raccourcis clavier</span>
+                      <span>{t("topbar.shortcuts")}</span>
                     </button>
                   </div>
                 )}
