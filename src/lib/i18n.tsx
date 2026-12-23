@@ -282,6 +282,18 @@ const FR = {
   "langModal.notInstalled": "Aucune Bible installée dans cette langue",
   "langModal.manageVersions": "Télécharger d'autres versions & langues",
   "langModal.active": "Active",
+
+  // Audio Prompt Modal
+  "audioPrompt.downloadTitle": "Audio non téléchargé",
+  "audioPrompt.downloadDesc": "L'audio de {ref} ({version}) n'est pas encore enregistré sur cet appareil. Souhaites-tu le télécharger maintenant ?",
+  "audioPrompt.downloadChapter": "Télécharger et écouter ce chapitre",
+  "audioPrompt.downloading": "Téléchargement en cours…",
+  "audioPrompt.streamAnyway": "Écouter en streaming (sans télécharger)",
+  "audioPrompt.openOfflineManager": "Gérer / télécharger les fichiers audio",
+  "audioPrompt.unavailableTitle": "Audio indisponible pour {version}",
+  "audioPrompt.unavailableDesc": "Aucun enregistrement audio téléchargeable n'est disponible pour {versionName}. Sela ne lance pas l'audio français à sa place.",
+  "audioPrompt.switchToLsgAudio": "Basculer sur Louis Segond 1910 (avec audio FR)",
+  "audioPrompt.importLocal": "Importer un dossier MP3 local",
 } as const;
 
 export type TranslationKey = keyof typeof FR;
@@ -474,6 +486,17 @@ const EN: Dict = {
   "langModal.notInstalled": "No Bible installed in this language",
   "langModal.manageVersions": "Download more versions & languages",
   "langModal.active": "Active",
+
+  "audioPrompt.downloadTitle": "Audio not downloaded",
+  "audioPrompt.downloadDesc": "Audio for {ref} ({version}) is not saved on this device yet. Would you like to download it now?",
+  "audioPrompt.downloadChapter": "Download and listen to this chapter",
+  "audioPrompt.downloading": "Downloading…",
+  "audioPrompt.streamAnyway": "Stream online (without downloading)",
+  "audioPrompt.openOfflineManager": "Manage / download audio files",
+  "audioPrompt.unavailableTitle": "Audio unavailable for {version}",
+  "audioPrompt.unavailableDesc": "No downloadable audio recording is available for {versionName}. Sela will not play the French audio instead.",
+  "audioPrompt.switchToLsgAudio": "Switch to Louis Segond 1910 (with FR audio)",
+  "audioPrompt.importLocal": "Import a local MP3 folder",
 };
 
 const ES: Dict = {
@@ -606,6 +629,16 @@ const ES: Dict = {
   "langModal.notInstalled": "Ninguna Biblia instalada en este idioma",
   "langModal.manageVersions": "Descargar más versiones e idiomas",
   "langModal.active": "Activa",
+  "audioPrompt.downloadTitle": "Audio no descargado",
+  "audioPrompt.downloadDesc": "El audio de {ref} ({version}) aún no está guardado en este dispositivo. ¿Deseas descargarlo ahora?",
+  "audioPrompt.downloadChapter": "Descargar y escuchar este capítulo",
+  "audioPrompt.downloading": "Descargando…",
+  "audioPrompt.streamAnyway": "Escuchar en streaming (sin descargar)",
+  "audioPrompt.openOfflineManager": "Gestionar / descargar archivos de audio",
+  "audioPrompt.unavailableTitle": "Audio no disponible para {version}",
+  "audioPrompt.unavailableDesc": "No hay audio descargable disponible para {versionName}. Sela no reproduce el audio francés en su lugar.",
+  "audioPrompt.switchToLsgAudio": "Cambiar a Louis Segond 1910 (con audio FR)",
+  "audioPrompt.importLocal": "Importar carpeta MP3 local",
 };
 
 const PT: Dict = {
@@ -728,6 +761,16 @@ const PT: Dict = {
   "langModal.notInstalled": "Nenhuma Bíblia instalada neste idioma",
   "langModal.manageVersions": "Baixar mais versões e idiomas",
   "langModal.active": "Ativa",
+  "audioPrompt.downloadTitle": "Áudio não baixado",
+  "audioPrompt.downloadDesc": "O áudio de {ref} ({version}) ainda não está salvo neste dispositivo. Deseja baixá-lo agora?",
+  "audioPrompt.downloadChapter": "Baixar e ouvir este capítulo",
+  "audioPrompt.downloading": "Baixando…",
+  "audioPrompt.streamAnyway": "Ouvir em streaming (sem baixar)",
+  "audioPrompt.openOfflineManager": "Gerenciar / baixar arquivos de áudio",
+  "audioPrompt.unavailableTitle": "Áudio indisponível para {version}",
+  "audioPrompt.unavailableDesc": "Não há áudio disponível para download em {versionName}. O Sela não reproduz o áudio francês no lugar.",
+  "audioPrompt.switchToLsgAudio": "Mudar para Louis Segond 1910 (com áudio FR)",
+  "audioPrompt.importLocal": "Importar pasta MP3 local",
 };
 
 const DE: Dict = {
@@ -852,6 +895,16 @@ const DE: Dict = {
   "langModal.notInstalled": "Keine Bibel in dieser Sprache installiert",
   "langModal.manageVersions": "Weitere Versionen & Sprachen laden",
   "langModal.active": "Aktiv",
+  "audioPrompt.downloadTitle": "Audio nicht heruntergeladen",
+  "audioPrompt.downloadDesc": "Das Audio für {ref} ({version}) ist noch nicht auf diesem Gerät gespeichert. Möchtest du es jetzt herunterladen?",
+  "audioPrompt.downloadChapter": "Dieses Kapitel herunterladen & anhören",
+  "audioPrompt.downloading": "Wird heruntergeladen…",
+  "audioPrompt.streamAnyway": "Online streamen (ohne Download)",
+  "audioPrompt.openOfflineManager": "Audiodateien verwalten / laden",
+  "audioPrompt.unavailableTitle": "Kein Audio für {version}",
+  "audioPrompt.unavailableDesc": "Für {versionName} ist kein herunterladbares Audio verfügbar. Sela spielt nicht stattdessen das französische Audio ab.",
+  "audioPrompt.switchToLsgAudio": "Zu Louis Segond 1910 wechseln (FR-Audio)",
+  "audioPrompt.importLocal": "Lokalen MP3-Ordner importieren",
 };
 
 const AR: Dict = {
@@ -976,6 +1029,16 @@ const AR: Dict = {
   "langModal.notInstalled": "لا توجد ترجمة مثبتة بهذه اللغة",
   "langModal.manageVersions": "تنزيل ترجمات ولغات أخرى",
   "langModal.active": "مفعّلة",
+  "audioPrompt.downloadTitle": "الصوت غير منزّل",
+  "audioPrompt.downloadDesc": "الملف الصوتي لـ {ref} ({version}) غير محفوظ على هذا الجهاز بعد. هل تريد تنزيله الآن؟",
+  "audioPrompt.downloadChapter": "تنزيل والاستماع لهذا الأصحاح",
+  "audioPrompt.downloading": "جارٍ التنزيل…",
+  "audioPrompt.streamAnyway": "الاستماع عبر البث (دون تنزيل)",
+  "audioPrompt.openOfflineManager": "إدارة / تنزيل الملفات الصوتية",
+  "audioPrompt.unavailableTitle": "الصوت غير متاح لـ {version}",
+  "audioPrompt.unavailableDesc": "لا يتوفر تسجيل صوتي قابل للتنزيل لترجمة {versionName}. لن يشغّل Sela الصوت الفرنسي بدلاً منها.",
+  "audioPrompt.switchToLsgAudio": "التبديل إلى Louis Segond 1910 (صوت فرنسي)",
+  "audioPrompt.importLocal": "استيراد مجلد MP3 محلي",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {

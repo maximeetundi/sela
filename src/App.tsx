@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { AiSettingsModal } from "./components/AiSettingsModal";
 import { AiDisplayMode, AiStudyModal, AiStudyTarget } from "./components/AiStudyModal";
 import { AudioPlayer } from "./components/AudioPlayer";
+import { AudioPromptModal, AudioPromptState } from "./components/AudioPromptModal";
 import { AutoScrollMiniPill, AutoScrollPopover } from "./components/AutoScrollPopover";
 import { BookChapterModal } from "./components/BookChapterModal";
 import { CompanionPanel } from "./components/CompanionPanel";
@@ -155,6 +156,7 @@ export default function App() {
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [versionsModalOpen, setVersionsModalOpen] = useState(false);
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
+  const [audioPromptState, setAudioPromptState] = useState<AudioPromptState | null>(null);
   const [versionsModalMode, setVersionsModalMode] = useState<"select" | "add_parallel">("select");
   const [exploreOpen, setExploreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -402,6 +404,7 @@ export default function App() {
         bookModalOpen ||
         versionsModalOpen ||
         languageModalOpen ||
+        audioPromptState !== null ||
         exploreOpen ||
         searchOpen ||
         offlineOpen ||
@@ -1170,9 +1173,13 @@ export default function App() {
         const nextParallel = parallelVersions.map((id) => (id === nextId ? currentVersion : id));
         setParallelVersions(persistParallelVersions(nextParallel, nextId));
       }
+      if (nextId !== "ls1910" && audioVisible) {
+        setAudioVisible(false);
+        setAudioMinimized(false);
+      }
       setCurrentVersion(nextId);
     },
-    [currentVersion, parallelVersions, persistParallelVersions],
+    [currentVersion, parallelVersions, persistParallelVersions, audioVisible],
   );
 
   const handleChangeParallelVersion = useCallback(
@@ -1242,27 +1249,66 @@ export default function App() {
     [currentVersion, parallelVersions, persistParallelVersions],
   );
 
-  const handlePlayFromVerse = useCallback(
-    (verseNum: number) => {
+  const startAudioPlaybackNow = useCallback(
+    (startVerse?: number) => {
       userDisabledAutoScrollInAudioRef.current = false;
       setAudioVisible(true);
       setAudioMinimized(false);
-      setSeekVerseRequest({
-        key: `${bookNr}:${chapterNr}`,
-        verse: verseNum,
-        seq: Date.now(),
-      });
+      if (startVerse && startVerse > 1) {
+        setSeekVerseRequest({
+          key: `${bookNr}:${chapterNr}`,
+          verse: startVerse,
+          seq: Date.now(),
+        });
+      }
       setAutoPlaySignal((s) => s + 1);
     },
     [bookNr, chapterNr],
   );
 
+  const openAudioPromptForCurrent = useCallback(
+    (kind: "download_needed" | "unavailable", startVerse?: number) => {
+      const vMeta = versions.find((v) => v.id === currentVersion);
+      setAudioPromptState({
+        kind,
+        versionId: currentVersion,
+        versionShort: vMeta?.short_name ?? currentVersion.toUpperCase(),
+        versionName: vMeta?.name ?? currentVersion.toUpperCase(),
+        bookNr,
+        bookName: chapter?.book_name ?? getBookNameFromList(books, bookNr),
+        chapter: chapterNr,
+        startVerse,
+      });
+    },
+    [versions, currentVersion, bookNr, chapter?.book_name, books, chapterNr],
+  );
+
+  const handlePlayFromVerse = useCallback(
+    (verseNum: number) => {
+      if (currentVersion !== "ls1910") {
+        openAudioPromptForCurrent("unavailable", verseNum);
+        return;
+      }
+      if (!chapter?.audio?.downloaded) {
+        openAudioPromptForCurrent("download_needed", verseNum);
+        return;
+      }
+      startAudioPlaybackNow(verseNum);
+    },
+    [currentVersion, chapter?.audio?.downloaded, openAudioPromptForCurrent, startAudioPlaybackNow],
+  );
+
   const handleToggleAudioHeader = useCallback(() => {
     if (!audioVisible) {
-      userDisabledAutoScrollInAudioRef.current = false;
-      setAudioVisible(true);
-      setAudioMinimized(false);
-      setAutoPlaySignal((s) => s + 1);
+      if (currentVersion !== "ls1910") {
+        openAudioPromptForCurrent("unavailable");
+        return;
+      }
+      if (!chapter?.audio?.downloaded) {
+        openAudioPromptForCurrent("download_needed");
+        return;
+      }
+      startAudioPlaybackNow();
     } else if (audioMinimized) {
       setAudioMinimized(false);
       if (!audioPlaying) {
@@ -1276,7 +1322,42 @@ export default function App() {
       setAudioVisible(false);
       setAudioMinimized(false);
     }
-  }, [audioVisible, audioMinimized, audioPlaying]);
+  }, [
+    audioVisible,
+    audioMinimized,
+    audioPlaying,
+    currentVersion,
+    chapter?.audio?.downloaded,
+    openAudioPromptForCurrent,
+    startAudioPlaybackNow,
+  ]);
+
+  const handleDownloadChapterAndPlay = useCallback(
+    async (bNr: number, chNr: number, startVerse?: number) => {
+      await api.downloadChapterAudio(bNr, chNr);
+      handleAudioChanged();
+      setAudioPromptState(null);
+      startAudioPlaybackNow(startVerse);
+    },
+    [handleAudioChanged, startAudioPlaybackNow],
+  );
+
+  const handleStreamAnyway = useCallback(
+    (startVerse?: number) => {
+      setAudioPromptState(null);
+      startAudioPlaybackNow(startVerse);
+    },
+    [startAudioPlaybackNow],
+  );
+
+  const handleSwitchToLsgAndPlay = useCallback(
+    (startVerse?: number) => {
+      setAudioPromptState(null);
+      handleChangePrimaryVersion("ls1910");
+      startAudioPlaybackNow(startVerse);
+    },
+    [handleChangePrimaryVersion, startAudioPlaybackNow],
+  );
 
   const audioBarExpanded = audioVisible && !audioMinimized;
 
@@ -1755,6 +1836,16 @@ export default function App() {
         onSelectLanguage={handleChangeUiLanguage}
         onOpenVersions={openVersionsModalSelect}
         onClose={() => setLanguageModalOpen(false)}
+      />
+
+      <AudioPromptModal
+        state={audioPromptState}
+        hasLsg1910={versions.some((v) => v.id === "ls1910")}
+        onDownloadAndPlay={handleDownloadChapterAndPlay}
+        onStreamNow={handleStreamAnyway}
+        onSwitchToLsgAndPlay={handleSwitchToLsgAndPlay}
+        onOpenOfflineManager={() => setOfflineOpen(true)}
+        onClose={() => setAudioPromptState(null)}
       />
 
       {/* Modale Comparer multi-versions d'un verset */}
