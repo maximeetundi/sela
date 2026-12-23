@@ -1,0 +1,19 @@
+[package]
+name = "bible-locale-desktop"
+version = "0.1.0"
+edition = "2021"
+description = "Application desktop multiplateforme Bible Locale (Tauri v2 + Rust)"
+
+[lib]
+name = "bible_locale_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+bible-core = { path = "../bible-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["full"] }

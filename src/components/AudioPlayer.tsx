@@ -1,0 +1,736 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronsDown,
+  ChevronUp,
+  Download,
+  HardDrive,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  SkipForward,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { api, formatTime, getAudioStreamUrl } from "../lib/api";
+import {
+  getActiveVerseAtTime,
+  getVerseSeekTime,
+  resolveChapterVerseTimings,
+} from "../lib/audioSync";
+import { AudioInfo, VerseItem, VerseTimestamp } from "../lib/types";
+
+interface AudioPlayerProps {
+  visible: boolean;
+  minimized: boolean;
+  onToggleMinimized: () => void;
+  sidebarCollapsed: boolean;
+  bookNr: number;
+  bookName: string;
+  chapter: number;
+  currentVersionId: string;
+  currentVersionShort: string;
+  onSwitchToAudioVersion: () => void;
+  verses: VerseItem[];
+  verseTimestamps: VerseTimestamp[];
+  audio: AudioInfo | null;
+  autoPlaySignal: number;
+  seekVerseRequest: { key: string; verse: number; seq: number } | null;
+  autoAdvance: boolean;
+  playbackRate: number;
+  onChangePlaybackRate: (rate: number) => void;
+  onToggleAutoAdvance: () => void;
+  autoScrollEnabled: boolean;
+  onToggleAutoScroll: () => void;
+  onDurationChange?: (duration: number) => void;
+  onActiveVerseChange?: (verse: number | null) => void;
+  onPlayingChange: (playing: boolean) => void;
+  onEndedNext: () => void;
+  onChapterDownloaded: () => void;
+  onClose: () => void;
+}
+
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
+
+export const AudioPlayer: React.FC<AudioPlayerProps> = ({
+  visible,
+  minimized,
+  onToggleMinimized,
+  sidebarCollapsed,
+  bookNr,
+  bookName,
+  chapter,
+  currentVersionId,
+  currentVersionShort,
+  onSwitchToAudioVersion,
+  verses,
+  verseTimestamps,
+  audio,
+  autoPlaySignal,
+  seekVerseRequest,
+  autoAdvance,
+  playbackRate,
+  onChangePlaybackRate,
+  onToggleAutoAdvance,
+  autoScrollEnabled,
+  onToggleAutoScroll,
+  onDurationChange,
+  onActiveVerseChange,
+  onPlayingChange,
+  onEndedNext,
+  onChapterDownloaded,
+  onClose,
+}) => {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [trackSrc, setTrackSrc] = useState<{ key: string; url: string } | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pendingAutoPlayKeyRef = useRef<string | null>(null);
+  const pendingSeekVerseRef = useRef<{ key: string; verse: number } | null>(null);
+  const lastSignalRef = useRef<number>(0);
+  const lastSeekSeqRef = useRef<number>(0);
+  const lastActiveVerseRef = useRef<number | null>(null);
+
+  const trackKey = `${bookNr}:${chapter}`;
+  const srcUrl = trackSrc?.key === trackKey ? trackSrc.url : "";
+
+  const verseTimings = useMemo(
+    () => resolveChapterVerseTimings(verses, duration, verseTimestamps),
+    [verses, duration, verseTimestamps],
+  );
+
+  const activeVerseInfo = useMemo(
+    () => (playing && verseTimings.length > 0 ? getActiveVerseAtTime(verseTimings, currentTime) : null),
+    [playing, verseTimings, currentTime],
+  );
+
+  useEffect(() => {
+    const nextVerse = visible && playing ? (activeVerseInfo?.verse ?? null) : null;
+    if (lastActiveVerseRef.current !== nextVerse) {
+      lastActiveVerseRef.current = nextVerse;
+      onActiveVerseChange?.(nextVerse);
+    }
+  }, [visible, playing, activeVerseInfo, onActiveVerseChange]);
+
+  useEffect(() => {
+    if (!seekVerseRequest || seekVerseRequest.seq <= lastSeekSeqRef.current) return;
+    lastSeekSeqRef.current = seekVerseRequest.seq;
+    const el = audioRef.current;
+    if (
+      visible &&
+      trackSrc?.key === seekVerseRequest.key &&
+      el &&
+      Number.isFinite(el.duration) &&
+      el.duration > 0
+    ) {
+      const { timeSec } = getVerseSeekTime(
+        verses,
+        el.duration,
+        seekVerseRequest.verse,
+        verseTimestamps,
+      );
+      el.currentTime = timeSec;
+      setCurrentTime(timeSec);
+      pendingSeekVerseRef.current = null;
+      pendingAutoPlayKeyRef.current = null;
+      el.play().catch(() => {});
+    } else {
+      pendingSeekVerseRef.current = { key: seekVerseRequest.key, verse: seekVerseRequest.verse };
+      pendingAutoPlayKeyRef.current = seekVerseRequest.key;
+    }
+  }, [seekVerseRequest, visible, trackSrc, verses, verseTimestamps]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    setCurrentTime(0);
+    setDuration(0);
+
+    if (!visible || !audio) {
+      setTrackSrc(null);
+      return;
+    }
+
+    getAudioStreamUrl(bookNr, chapter).then((url) => {
+      if (!cancelled) {
+        setTrackSrc({
+          key: trackKey,
+          url: `${url}?local=${audio.downloaded ? 1 : 0}`,
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, bookNr, chapter, trackKey, audio?.downloaded]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = playbackRate;
+  }, [playbackRate, srcUrl]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = muted ? 0 : volume;
+  }, [volume, muted]);
+
+  useEffect(() => {
+    if (autoPlaySignal > lastSignalRef.current && visible) {
+      lastSignalRef.current = autoPlaySignal;
+      pendingAutoPlayKeyRef.current = trackKey;
+    }
+  }, [autoPlaySignal, visible, trackKey]);
+
+  useEffect(() => {
+    if (!visible || !trackSrc || pendingAutoPlayKeyRef.current !== trackSrc.key) return;
+    const el = audioRef.current;
+    if (!el) return;
+    // Attend que l'élément <audio> soit prêt pour la nouvelle piste (sinon onCanPlay reprendra le relais)
+    if (el.readyState >= 2) {
+      pendingAutoPlayKeyRef.current = null;
+      el.play().catch(() => {
+        pendingAutoPlayKeyRef.current = trackSrc.key;
+      });
+    }
+  }, [trackSrc, visible]);
+
+  useEffect(() => {
+    onPlayingChange(playing);
+  }, [playing, onPlayingChange]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+      e.preventDefault();
+      togglePlay();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const togglePlay = () => {
+    const el = audioRef.current;
+    if (!el || !srcUrl) return;
+    if (el.paused) {
+      setError(null);
+      el.play().catch(() => {
+        setError("Audio indisponible (vérifiez la connexion si non téléchargé).");
+      });
+    } else {
+      el.pause();
+    }
+  };
+
+  const skip = (delta: number) => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.currentTime = Math.max(0, Math.min(el.duration || 0, el.currentTime + delta));
+  };
+
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = Number(e.target.value);
+    setCurrentTime(val);
+    if (audioRef.current) audioRef.current.currentTime = val;
+  };
+
+  const handleDownloadCurrent = async () => {
+    if (!audio || downloading) return;
+    setDownloading(true);
+    setError(null);
+    const savedTime = audioRef.current?.currentTime ?? 0;
+    const wasPlaying = audioRef.current ? !audioRef.current.paused : false;
+    try {
+      await api.downloadChapterAudio(bookNr, chapter);
+      onChapterDownloaded();
+      window.setTimeout(() => {
+        const el = audioRef.current;
+        if (el) {
+          el.currentTime = savedTime;
+          if (wasPlaying) el.play().catch(() => {});
+        }
+      }, 250);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Échec téléchargement");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  if (!visible) return null;
+
+  const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const trackBg = `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, var(--border-subtle) ${pct}%, var(--border-subtle) 100%)`;
+  const isVersionMismatch = currentVersionId !== "ls1910";
+
+  return (
+    <>
+      {/* Élément <audio> toujours monté tant que visible=true : réduire ne coupe jamais la lecture ! */}
+      <audio
+        ref={audioRef}
+        src={srcUrl || undefined}
+        preload="metadata"
+        onLoadStart={() => setLoading(true)}
+        onCanPlay={() => {
+          setLoading(false);
+          if (trackSrc && pendingAutoPlayKeyRef.current === trackSrc.key) {
+            pendingAutoPlayKeyRef.current = null;
+            audioRef.current?.play().catch(() => {});
+          }
+        }}
+        onPlay={(e) => {
+          e.currentTarget.playbackRate = playbackRate;
+          setPlaying(true);
+        }}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration || 0;
+          setDuration(d);
+          onDurationChange?.(d);
+          e.currentTarget.playbackRate = playbackRate;
+          if (
+            d > 0 &&
+            trackSrc &&
+            pendingSeekVerseRef.current?.key === trackSrc.key
+          ) {
+            const targetVerse = pendingSeekVerseRef.current.verse;
+            pendingSeekVerseRef.current = null;
+            const { timeSec } = getVerseSeekTime(verses, d, targetVerse, verseTimestamps);
+            e.currentTarget.currentTime = timeSec;
+            setCurrentTime(timeSec);
+          }
+        }}
+        onEnded={() => {
+          setPlaying(false);
+          if (autoAdvance) onEndedNext();
+        }}
+        onError={() => {
+          setLoading(false);
+          setPlaying(false);
+          if (srcUrl) {
+            setError(
+              audio?.downloaded
+                ? "Erreur lecture MP3 local."
+                : "Audio distant indisponible hors-ligne.",
+            );
+          }
+        }}
+      />
+
+      {minimized ? (
+        /* Mini-pilule flottante compacte (lecture continue en arrière-plan) */
+        <div
+          className="fixed bottom-4 right-3 z-30 flex items-center gap-1.5 overflow-hidden rounded-full border pl-1.5 pr-2 py-1.5 backdrop-blur-md lg:bottom-5 lg:right-5"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+            boxShadow: "var(--shadow-soft)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={togglePlay}
+            disabled={!audio}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+            style={{
+              backgroundColor: playing ? "var(--accent)" : "var(--bg-secondary)",
+              color: playing ? "#ffffff" : "var(--text-primary)",
+            }}
+            aria-label={playing ? "Pause" : "Lire"}
+          >
+            {playing ? (
+              <Pause className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Play className="h-3.5 w-3.5 translate-x-0.5 fill-current" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMinimized}
+            className="flex flex-col items-start px-1 text-left"
+            title="Agrandir le lecteur audio"
+          >
+            <span className="flex items-center gap-1.5 text-xs font-bold leading-tight whitespace-nowrap">
+              {playing && (
+                <span
+                  className="h-1.5 w-1.5 rounded-full animate-pulse"
+                  style={{ backgroundColor: "var(--accent)" }}
+                />
+              )}
+              {bookName} {chapter}
+            </span>
+            <span className="text-[10px] tabular-nums leading-tight" style={{ color: "var(--text-muted)" }}>
+              {formatTime(currentTime)} / {formatTime(duration)} • {playbackRate}x
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMinimized}
+            className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
+            style={{ color: "var(--text-primary)" }}
+            title="Agrandir le lecteur audio"
+            aria-label="Agrandir le lecteur audio"
+          >
+            <ChevronUp className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              audioRef.current?.pause();
+              onClose();
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
+            style={{ color: "var(--text-secondary)" }}
+            title="Arrêter et fermer"
+            aria-label="Fermer le lecteur"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Fine ligne de progression rouge en bas de la pilule */}
+          <span
+            className="pointer-events-none absolute bottom-0 left-0 h-[2px] transition-all"
+            style={{ width: `${pct}%`, backgroundColor: "var(--accent)" }}
+          />
+        </div>
+      ) : (
+        <div
+          className={`fixed bottom-0 left-0 right-0 z-30 border-t backdrop-blur-md transition-[left] duration-200 ${
+            sidebarCollapsed ? "lg:left-[64px]" : "lg:left-[220px]"
+          }`}
+          style={{
+            backgroundColor: "var(--player-bg)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+
+      {/* Bandeau d'info discret si le texte affiché diffère de la version audio (LSG 1910) */}
+      {isVersionMismatch && (
+        <div
+          className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-3 py-1 text-[11px]"
+          style={{
+            backgroundColor: "var(--accent-soft)",
+            borderColor: "var(--border-subtle)",
+            color: "var(--text-primary)",
+          }}
+        >
+          <span>
+            Audio lu en <strong>LSG 1910</strong> (texte affiché : <strong>{currentVersionShort}</strong>)
+          </span>
+          <button
+            type="button"
+            onClick={onSwitchToAudioVersion}
+            className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white transition-transform hover:opacity-90 active:scale-95"
+            style={{ backgroundColor: "var(--accent)" }}
+          >
+            Afficher LSG 1910
+          </button>
+        </div>
+      )}
+
+      {/* 3-Zone Horizontal Layout exact bible.com (81px desktop) */}
+      <div className="mx-auto flex max-w-[1160px] flex-col gap-1.5 px-4 py-2.5 sm:h-[81px] sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-8 sm:py-0">
+        {/* Gauche : -10s, Play/Pause blanc épuré, +10s */}
+        <div className="flex items-center justify-between sm:justify-start sm:gap-1">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => skip(-10)}
+              className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
+              style={{ color: "var(--text-primary)" }}
+              title="Reculer de 10 s"
+              aria-label="Reculer de 10 secondes"
+            >
+              <RotateCcw className="h-[19px] w-[19px]" />
+              <span className="absolute text-[7px] font-black mt-0.5">10</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={togglePlay}
+              disabled={!audio}
+              className="flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-95 hover:bg-white/10 disabled:opacity-40"
+              style={{ color: "var(--text-primary)" }}
+              aria-label={playing ? "Pause" : "Lire"}
+            >
+              {loading && playing ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : playing ? (
+                <Pause className="h-6 w-6 fill-current" />
+              ) : (
+                <Play className="h-6 w-6 translate-x-0.5 fill-current" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => skip(10)}
+              className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
+              style={{ color: "var(--text-primary)" }}
+              title="Avancer de 10 s"
+              aria-label="Avancer de 10 secondes"
+            >
+              <RotateCw className="h-[19px] w-[19px]" />
+              <span className="absolute text-[7px] font-black mt-0.5">10</span>
+            </button>
+          </div>
+
+          {/* Mobile speed, title & close */}
+          <div className="flex items-center gap-1.5 sm:hidden">
+            <span className="text-xs font-bold truncate max-w-[115px]">
+              {bookName} {chapter}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const idx = RATES.indexOf(playbackRate);
+                onChangePlaybackRate(RATES[(idx + 1) % RATES.length]);
+              }}
+              className="rounded-full px-2 py-1 text-[11px] font-bold tabular-nums"
+              style={{
+                backgroundColor: "var(--bg-secondary)",
+                color: playbackRate !== 1 ? "var(--accent)" : "var(--text-primary)",
+              }}
+              title="Vitesse audio"
+            >
+              {playbackRate}x
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMinimized}
+              className="flex h-8 w-8 items-center justify-center rounded-full border"
+              style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+              title="Réduire la barre (la lecture continue)"
+              aria-label="Réduire la barre"
+            >
+              <ChevronDown className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                audioRef.current?.pause();
+                onClose();
+              }}
+              className="flex h-8 w-8 items-center justify-center rounded-full border"
+              style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+              aria-label="Fermer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Centre : Titre empilé + scrubber rouge #F04C59 */}
+        <div className="flex flex-1 flex-col items-center justify-center gap-1.5 min-w-0">
+          <div className="hidden text-center sm:block">
+            <div className="text-[13px] font-bold leading-tight" style={{ color: "var(--text-primary)" }}>
+              Bible Louis Segond 1910 — {bookName} {chapter}
+            </div>
+            <div className="text-[11px] leading-tight" style={{ color: "var(--text-muted)" }}>
+              {audio
+                ? audio.downloaded
+                  ? "Audio hors-ligne • Domaine public"
+                  : "Streaming • Internet Archive"
+                : "Audio non disponible"}
+              {activeVerseInfo && (
+                <span style={{ color: "var(--accent)" }}>
+                  {" "}
+                  • {activeVerseInfo.exact ? `v.${activeVerseInfo.verse}` : `≈ v.${activeVerseInfo.verse}`}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex w-full max-w-[460px] items-center gap-2.5">
+            <span className="w-9 text-right text-[11px] tabular-nums" style={{ color: "var(--text-secondary)" }}>
+              {formatTime(currentTime)}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={duration || 100}
+              step={0.5}
+              value={Math.min(currentTime, duration || 100)}
+              onChange={handleSeek}
+              className="audio-range flex-1"
+              style={{ background: trackBg }}
+              aria-label="Position de lecture"
+            />
+            <span className="w-9 text-[11px] tabular-nums" style={{ color: "var(--text-secondary)" }}>
+              {formatTime(duration)}
+            </span>
+          </div>
+
+          {error && (
+            <p className="text-[11px]" style={{ color: "var(--accent)" }}>
+              {error}
+            </p>
+          )}
+        </div>
+
+        {/* Droite : Vitesse popover, Volume, Hors-ligne / Télécharger, Auto-suivant, × */}
+        <div className="hidden items-center gap-1 sm:flex">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setSpeedOpen((o) => !o)}
+              className="flex h-9 w-10 items-center justify-center rounded-full text-xs font-bold tabular-nums hover:bg-white/10"
+              style={{ color: "var(--text-primary)" }}
+              title="Vitesse de lecture"
+            >
+              {playbackRate}x
+            </button>
+            {speedOpen && (
+              <div
+                className="absolute bottom-full right-0 mb-2 grid w-36 grid-cols-2 gap-1 rounded-xl border p-1.5"
+                style={{
+                  backgroundColor: "var(--bg-elevated)",
+                  borderColor: "var(--border-subtle)",
+                  boxShadow: "var(--shadow-soft)",
+                }}
+              >
+                {RATES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => {
+                      onChangePlaybackRate(r);
+                      setSpeedOpen(false);
+                    }}
+                    className="block w-full rounded-lg px-2 py-1.5 text-center text-xs font-semibold hover:bg-white/10"
+                    style={{
+                      backgroundColor: r === playbackRate ? "var(--bg-secondary)" : "transparent",
+                      color: r === playbackRate ? "var(--accent)" : "var(--text-primary)",
+                    }}
+                  >
+                    {r}x
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {audio && audio.downloaded ? (
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-full"
+              style={{ color: "var(--green)" }}
+              title="Chapitre disponible hors-ligne"
+            >
+              <HardDrive className="h-4 w-4" />
+            </span>
+          ) : (
+            audio && (
+              <button
+                type="button"
+                onClick={handleDownloadCurrent}
+                disabled={downloading}
+                className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-50"
+                style={{ color: "var(--text-primary)" }}
+                title="Télécharger ce chapitre hors-ligne"
+              >
+                {downloading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+              </button>
+            )
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleAutoScroll}
+            data-autoscroll-trigger
+            className="flex h-9 items-center justify-center gap-1 rounded-full px-2 hover:bg-white/10"
+            style={{ color: autoScrollEnabled ? "var(--accent)" : "var(--text-muted)" }}
+            title={`Défilement automatique : ${autoScrollEnabled ? "actif (cliquer pour arrêter)" : "inactif"} (S)`}
+            aria-label="Défilement automatique"
+          >
+            <ChevronsDown className="h-4 w-4" />
+            <span className="hidden text-[10px] font-bold uppercase tracking-wide md:inline">
+              Défiler
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleAutoAdvance}
+            className="flex h-9 items-center justify-center gap-1 rounded-full px-2 hover:bg-white/10"
+            style={{ color: autoAdvance ? "var(--accent)" : "var(--text-muted)" }}
+            title={`Enchaînement automatique : ${autoAdvance ? "activé" : "désactivé"}`}
+          >
+            <SkipForward className="h-4 w-4" />
+            <span className="hidden text-[10px] font-bold uppercase tracking-wide md:inline">
+              Auto
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (muted) setMuted(false);
+              else setMuted(true);
+            }}
+            className="hidden h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 md:flex"
+            style={{ color: "var(--text-primary)" }}
+            title="Volume"
+          >
+            {muted || volume === 0 ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMinimized}
+            className="ml-1 flex h-8 w-8 items-center justify-center rounded-full border hover:bg-white/10"
+            style={{
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+            title="Réduire la barre (la lecture continue)"
+            aria-label="Réduire la barre"
+          >
+            <ChevronDown className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              audioRef.current?.pause();
+              onClose();
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-full border hover:bg-white/10"
+            style={{
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
+            }}
+            title="Fermer le lecteur"
+            aria-label="Fermer le lecteur"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+        </div>
+      )}
+    </>
+  );
+};

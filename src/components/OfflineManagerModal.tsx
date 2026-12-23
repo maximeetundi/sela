@@ -1,0 +1,469 @@
+import React, { useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Download,
+  FolderInput,
+  HardDriveDownload,
+  Loader2,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
+import { api, formatBytes } from "../lib/api";
+import { AudioStatsResponse, DownloadState } from "../lib/types";
+
+interface OfflineManagerModalProps {
+  open: boolean;
+  onAudioChanged: () => void;
+  onClose: () => void;
+}
+
+export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
+  open,
+  onAudioChanged,
+  onClose,
+}) => {
+  const [stats, setStats] = useState<AudioStatsResponse | null>(null);
+  const [progress, setProgress] = useState<DownloadState | null>(null);
+  const [tab, setTab] = useState<"NT" | "AT">("NT");
+  const [folderPath, setFolderPath] = useState("");
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
+
+  const loadStats = async () => {
+    try {
+      const s = await api.getAudioStats();
+      setStats(s);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Erreur de chargement");
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setConfirmClearAll(false);
+    loadStats();
+    api.getDownloadProgress().then(setProgress).catch(() => {});
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open || !progress?.active) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const p = await api.getDownloadProgress();
+        setProgress(p);
+        await loadStats();
+        if (!p.active) {
+          onAudioChanged();
+        }
+      } catch {
+        // ignore
+      }
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [open, progress?.active, onAudioChanged]);
+
+  if (!open) return null;
+
+  const startDownload = async (bookNrs: number[], label: string) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await api.downloadBooksAudio(bookNrs);
+      const p = await api.getDownloadProgress();
+      setProgress(p);
+      setStatusMsg(`Téléchargement lancé : ${label}`);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Impossible de lancer le téléchargement");
+    }
+  };
+
+  const handleCancel = async () => {
+    try {
+      await api.cancelAudioDownload();
+      setStatusMsg("Arrêt demandé...");
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeleteBook = async (bookNr: number, name: string) => {
+    try {
+      await api.deleteBookAudio(bookNr);
+      setStatusMsg(`Audios locaux supprimés pour ${name}.`);
+      await loadStats();
+      onAudioChanged();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Erreur suppression");
+    }
+  };
+
+  const handleClearAllAudio = async () => {
+    if (!stats || clearingAll) return;
+    if (!confirmClearAll) {
+      setConfirmClearAll(true);
+      return;
+    }
+    setClearingAll(true);
+    setErrorMsg(null);
+    try {
+      const booksWithAudio = stats.books.filter((b) => b.downloaded_chapters > 0);
+      for (const b of booksWithAudio) {
+        await api.deleteBookAudio(b.book_nr);
+      }
+      setConfirmClearAll(false);
+      setStatusMsg("Tous les fichiers audio locaux ont été supprimés pour libérer la mémoire.");
+      await loadStats();
+      onAudioChanged();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Erreur lors de la suppression globale");
+    } finally {
+      setClearingAll(false);
+    }
+  };
+
+  const handleImportFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!folderPath.trim()) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await api.importAudioFolder(folderPath.trim());
+      setStatusMsg(`${res.imported} fichier(s) MP3 importé(s) avec succès.`);
+      setFolderPath("");
+      await loadStats();
+      onAudioChanged();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Erreur lors de l'import");
+    }
+  };
+
+  const filteredBooks = stats?.books.filter((b) => b.testament === tab) ?? [];
+  const ntBookNrs = stats?.books.filter((b) => b.testament === "NT").map((b) => b.book_nr) ?? [];
+  const pctGlobal =
+    stats && stats.total_tracks > 0
+      ? Math.round((stats.downloaded_tracks / stats.total_tracks) * 100)
+      : 0;
+  const pctBatch =
+    progress && progress.total > 0
+      ? Math.round(((progress.completed + progress.failed) / progress.total) * 100)
+      : 0;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl border sm:max-w-2xl sm:rounded-3xl"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+          boxShadow: "var(--shadow-soft)",
+        }}
+      >
+        {/* Header */}
+        <div
+          className="flex items-center justify-between border-b px-4 py-3.5"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <div className="flex items-center gap-2">
+            <HardDriveDownload className="h-5 w-5" style={{ color: "var(--green)" }} />
+            <h2 className="text-base font-bold">Audio hors-ligne</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-full"
+            style={{ backgroundColor: "var(--bg-surface)", color: "var(--text-secondary)" }}
+            aria-label="Fermer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {/* Résumé global */}
+          <div
+            className="rounded-2xl border p-4"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-bold">
+                  {stats
+                    ? `${stats.downloaded_tracks} / ${stats.total_tracks} chapitres en local (${pctGlobal}%)`
+                    : "Chargement..."}
+                </div>
+                <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  {stats
+                    ? `${formatBytes(stats.total_bytes_local)} utilisés • ${stats.source_label}`
+                    : ""}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                  Audio 100 % optionnel (0 Mo embarqué par défaut) : écoutez en streaming ou
+                  téléchargez seulement les livres souhaités selon votre stockage (~200 Mo NT, ~880 Mo
+                  Bible complète).
+                </p>
+              </div>
+              {stats && !progress?.active && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startDownload(ntBookNrs, "Nouveau Testament (260 chapitres)")}
+                    className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: "var(--blue)" }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Nouveau Testament
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startDownload([], "Toute la Bible (1 189 chapitres)")}
+                    className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: "var(--accent)" }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Toute la Bible
+                  </button>
+                  {stats.downloaded_tracks > 0 && (
+                    <button
+                      type="button"
+                      disabled={clearingAll}
+                      onClick={handleClearAllAudio}
+                      className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10 disabled:opacity-50"
+                      style={{
+                        borderColor: confirmClearAll ? "var(--accent)" : "var(--border-subtle)",
+                        color: confirmClearAll ? "var(--accent)" : "var(--text-secondary)",
+                      }}
+                      title="Supprimer les MP3 locaux pour libérer de l'espace disque (le streaming reste actif)"
+                    >
+                      {clearingAll ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      {confirmClearAll ? "Confirmer la suppression ?" : "Tout vider"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            <div
+              className="h-2 w-full overflow-hidden rounded-full"
+              style={{ backgroundColor: "var(--border-subtle)" }}
+            >
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{ width: `${pctGlobal}%`, backgroundColor: "var(--green)" }}
+              />
+            </div>
+          </div>
+
+          {/* Barre de progression active */}
+          {progress?.active && (
+            <div
+              className="rounded-2xl border p-3.5"
+              style={{
+                backgroundColor: "var(--blue-soft)",
+                borderColor: "var(--blue)",
+              }}
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--blue)" }} />
+                  <span>
+                    {progress.current_label} ({progress.completed}/{progress.total})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className="flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-white"
+                  style={{ backgroundColor: "var(--accent)" }}
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  Arrêter
+                </button>
+              </div>
+              <div
+                className="h-2 w-full overflow-hidden rounded-full"
+                style={{ backgroundColor: "var(--bg-elevated)" }}
+              >
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{ width: `${pctBatch}%`, backgroundColor: "var(--blue)" }}
+                />
+              </div>
+              {progress.failed > 0 && (
+                <p className="mt-1.5 text-xs" style={{ color: "var(--accent)" }}>
+                  {progress.failed} échec(s) — {progress.last_error}
+                </p>
+              )}
+            </div>
+          )}
+
+          {statusMsg && (
+            <div
+              className="rounded-xl px-3 py-2 text-xs font-medium"
+              style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+            >
+              {statusMsg}
+            </div>
+          )}
+          {errorMsg && (
+            <div
+              className="rounded-xl px-3 py-2 text-xs font-medium"
+              style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Import de dossier MP3 local */}
+          <form onSubmit={handleImportFolder} className="flex flex-col gap-2 sm:flex-row">
+            <div
+              className="flex flex-1 items-center gap-2 rounded-xl border px-3 py-2"
+              style={{
+                backgroundColor: "var(--bg-surface)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <FolderInput className="h-4 w-4 shrink-0" style={{ color: "var(--text-muted)" }} />
+              <input
+                type="text"
+                value={folderPath}
+                onChange={(e) => setFolderPath(e.target.value)}
+                placeholder="Importer un dossier MP3 local (ex. /home/max/audio-bible)"
+                className="w-full bg-transparent text-xs outline-none sm:text-sm"
+                style={{ color: "var(--text-primary)" }}
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm"
+              style={{
+                backgroundColor: "var(--bg-surface)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              Importer
+            </button>
+          </form>
+
+          {/* Onglets AT / NT */}
+          <div
+            className="grid grid-cols-2 rounded-xl p-1"
+            style={{ backgroundColor: "var(--bg-surface)" }}
+          >
+            {(["NT", "AT"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className="rounded-lg py-1.5 text-xs font-semibold sm:text-sm"
+                style={{
+                  backgroundColor: tab === t ? "var(--bg-elevated)" : "transparent",
+                  color: tab === t ? "var(--text-primary)" : "var(--text-secondary)",
+                }}
+              >
+                {t === "NT" ? "Nouveau Testament" : "Ancien Testament"}
+              </button>
+            ))}
+          </div>
+
+          {/* Liste des livres */}
+          <div className="space-y-1.5">
+            {filteredBooks.map((b) => {
+              const complete = b.total_chapters > 0 && b.downloaded_chapters >= b.total_chapters;
+              const pct =
+                b.total_chapters > 0
+                  ? Math.round((b.downloaded_chapters / b.total_chapters) * 100)
+                  : 0;
+              return (
+                <div
+                  key={b.book_nr}
+                  className="flex items-center gap-3 rounded-xl border px-3 py-2.5"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-semibold">{b.book_name}</span>
+                      {complete && (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--green)" }} />
+                      )}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <div
+                        className="h-1.5 flex-1 overflow-hidden rounded-full"
+                        style={{ backgroundColor: "var(--border-subtle)" }}
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${pct}%`, backgroundColor: "var(--green)" }}
+                        />
+                      </div>
+                      <span className="shrink-0 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                        {b.downloaded_chapters}/{b.total_chapters}
+                        {b.bytes_local > 0 ? ` • ${formatBytes(b.bytes_local)}` : ""}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    {!complete && (
+                      <button
+                        type="button"
+                        disabled={Boolean(progress?.active)}
+                        onClick={() => startDownload([b.book_nr], b.book_name)}
+                        className="flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
+                        style={{ backgroundColor: "var(--bg-elevated)", color: "var(--blue)" }}
+                        title={`Télécharger ${b.book_name}`}
+                      >
+                        <Download className="h-4 w-4" />
+                      </button>
+                    )}
+                    {b.downloaded_chapters > 0 && (
+                      <button
+                        type="button"
+                        disabled={Boolean(progress?.active)}
+                        onClick={() => handleDeleteBook(b.book_nr, b.book_name)}
+                        className="flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
+                        style={{ backgroundColor: "var(--bg-elevated)", color: "var(--accent)" }}
+                        title={`Supprimer les audios locaux de ${b.book_name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

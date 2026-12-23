@@ -1,0 +1,1511 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { AudioPlayer } from "./components/AudioPlayer";
+import { AutoScrollMiniPill, AutoScrollPopover } from "./components/AutoScrollPopover";
+import { BookChapterModal } from "./components/BookChapterModal";
+import { CompanionPanel } from "./components/CompanionPanel";
+import { CrossRefsPanel } from "./components/CrossRefsPanel";
+import { ExploreModal } from "./components/ExploreModal";
+import { GoalBanner } from "./components/GoalBanner";
+import { GoalsModal } from "./components/GoalsModal";
+import { NoteEditorModal, NoteEditorTarget } from "./components/NoteEditorModal";
+import { OfflineManagerModal } from "./components/OfflineManagerModal";
+import { Reader } from "./components/Reader";
+import { SearchModal } from "./components/SearchModal";
+import { Sidebar } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
+import { VersionsModal } from "./components/VersionsModal";
+import { useAutoScroll } from "./hooks/useAutoScroll";
+import { api } from "./lib/api";
+import {
+  createReadingGoal,
+  getBookNameFromList,
+  getGoalNextStep,
+  goalChapterKey,
+} from "./lib/goals";
+import {
+  BookInfo,
+  Bookmark,
+  ChapterRef,
+  ChapterResponse,
+  DEFAULT_SETTINGS,
+  HighlightColor,
+  ReaderSettings,
+  ReadingGoal,
+  RecentChapter,
+  ThemeMode,
+  VersionInfo,
+} from "./lib/types";
+
+function parseSettings(prefs: Record<string, string>): Partial<ReaderSettings> {
+  const out: Partial<ReaderSettings> = {};
+  if (prefs.theme === "light" || prefs.theme === "dark" || prefs.theme === "sepia") {
+    out.theme = prefs.theme as ThemeMode;
+  }
+  if (prefs.fontSize) {
+    const n = Number(prefs.fontSize);
+    if (Number.isFinite(n) && n >= 14 && n <= 30) out.fontSize = n;
+  }
+  if (prefs.lineHeight) {
+    const n = Number(prefs.lineHeight);
+    if (Number.isFinite(n) && n >= 1.4 && n <= 2.4) out.lineHeight = n;
+  }
+  if (prefs.font === "serif" || prefs.font === "sans") out.font = prefs.font;
+  if (prefs.layout === "paragraph" || prefs.layout === "verses") out.layout = prefs.layout;
+  if (prefs.showVerseNumbers) out.showVerseNumbers = prefs.showVerseNumbers !== "false";
+  if (prefs.autoAdvanceAudio) out.autoAdvanceAudio = prefs.autoAdvanceAudio === "true";
+  if (prefs.playbackRate) {
+    const n = Number(prefs.playbackRate);
+    if (Number.isFinite(n) && n >= 0.5 && n <= 3.5) out.playbackRate = n;
+  }
+  if (prefs.autoScrollMode === "sync_audio" || prefs.autoScrollMode === "manual") {
+    out.autoScrollMode = prefs.autoScrollMode;
+  }
+  if (prefs.autoScrollSpeed) {
+    const n = Number(prefs.autoScrollSpeed);
+    if (Number.isFinite(n) && n >= 8 && n <= 240) out.autoScrollSpeed = n;
+  }
+  if (prefs.autoScrollStopOnManual) {
+    out.autoScrollStopOnManual = prefs.autoScrollStopOnManual === "true";
+  }
+  if (prefs.autoScrollNextChapter) {
+    out.autoScrollNextChapter = prefs.autoScrollNextChapter !== "false";
+  }
+  return out;
+}
+
+function parseJson<T>(raw: string | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Sélectionne les versions parallèles par défaut (maximum `maxExtra` + la version active = 3 max),
+ * en priorisant d'abord les traductions de la même langue que la version active.
+ */
+function pickDefaultParallelVersions(
+  primaryId: string,
+  allVersions: VersionInfo[],
+  maxExtra = 2,
+): string[] {
+  const primaryLang =
+    allVersions.find((v) => v.id === primaryId)?.language.toLowerCase() ?? "";
+  return allVersions
+    .filter((v) => v.id !== primaryId)
+    .sort((a, b) => {
+      const aSame = a.language.toLowerCase() === primaryLang ? 0 : 1;
+      const bSame = b.language.toLowerCase() === primaryLang ? 0 : 1;
+      if (aSame !== bSame) return aSame - bSame;
+      return a.sort_order - b.sort_order;
+    })
+    .slice(0, maxExtra)
+    .map((v) => v.id);
+}
+
+export default function App() {
+  const [versions, setVersions] = useState<VersionInfo[]>([]);
+  const [currentVersion, setCurrentVersion] = useState<string>("ls1910");
+  const [parallelEnabled, setParallelEnabled] = useState(false);
+  const [parallelVersions, setParallelVersions] = useState<string[]>([]);
+
+  const [books, setBooks] = useState<BookInfo[]>([]);
+  const [bookNr, setBookNr] = useState<number>(43);
+  const [chapterNr, setChapterNr] = useState<number>(1);
+  const [chapter, setChapter] = useState<ChapterResponse | null>(null);
+  const [parallelChapters, setParallelChapters] = useState<ChapterResponse[]>([]);
+  const [parallelLoading, setParallelLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [initError, setInitError] = useState<string | null>(null);
+
+  const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS);
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [downloadedAudioCount, setDownloadedAudioCount] = useState<number>(0);
+  const [planProgress, setPlanProgress] = useState<Record<string, string[]>>({});
+  const [recents, setRecents] = useState<RecentChapter[]>([]);
+  const [readingGoals, setReadingGoals] = useState<ReadingGoal[]>([]);
+  const [activeGoalId, setActiveGoalId] = useState<string | null>(null);
+  const [goalsModalOpen, setGoalsModalOpen] = useState(false);
+
+  // État layout fidèle à bible.com
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [companionOpen, setCompanionOpen] = useState(
+    () => (typeof window !== "undefined" ? window.innerWidth >= 1280 : true),
+  );
+  const [companionTab, setCompanionTab] = useState<"explorer" | "notes">("explorer");
+  const [showBookInfoSignal, setShowBookInfoSignal] = useState(0);
+  const [comboOpenSignal, setComboOpenSignal] = useState(0);
+
+  // Modales
+  const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [versionsModalOpen, setVersionsModalOpen] = useState(false);
+  const [versionsModalMode, setVersionsModalMode] = useState<"select" | "add_parallel">("select");
+  const [exploreOpen, setExploreOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [offlineOpen, setOfflineOpen] = useState(false);
+  const [crossRefsVerse, setCrossRefsVerse] = useState<number | null>(null);
+  const [noteEditorTarget, setNoteEditorTarget] = useState<NoteEditorTarget | null>(null);
+  const [compareState, setCompareState] = useState<{
+    verses: number[];
+    items: { versionShort: string; lang: string; text: string }[];
+  } | null>(null);
+
+  // Audio & Défilement automatique
+  const [audioVisible, setAudioVisible] = useState(false);
+  const [audioMinimized, setAudioMinimized] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [autoPlaySignal, setAutoPlaySignal] = useState(0);
+  const [seekVerseRequest, setSeekVerseRequest] = useState<{
+    key: string;
+    verse: number;
+    seq: number;
+  } | null>(null);
+  const [activeAudioVerse, setActiveAudioVerse] = useState<number | null>(null);
+  const [autoScrollEnabled, setAutoScrollEnabled] = useState(false);
+  const [autoScrollPopoverOpen, setAutoScrollPopoverOpen] = useState(false);
+  const [flashVerse, setFlashVerse] = useState<number | null>(null);
+
+  const [hydrated, setHydrated] = useState(false);
+  const autoStartedByAudioRef = useRef(false);
+  const userDisabledAutoScrollInAudioRef = useRef(false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", settings.theme);
+  }, [settings.theme]);
+
+  const refreshAudioCount = useCallback(async () => {
+    try {
+      const stats = await api.getAudioStats();
+      setDownloadedAudioCount(stats.downloaded_tracks);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const refreshBooks = useCallback(async (versionId: string) => {
+    try {
+      const list = await api.getBooks(versionId);
+      setBooks(list);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const refreshBookmarks = useCallback(async () => {
+    try {
+      const list = await api.listBookmarks();
+      setBookmarks(list);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const persistParallelVersions = useCallback((next: string[], primaryId: string) => {
+    const clean = Array.from(new Set(next.filter((id) => id && id !== primaryId)));
+    api.savePreferences({ parallelVersions: JSON.stringify(clean) }).catch(() => {});
+    return clean;
+  }, []);
+
+  const refreshVersions = useCallback(async () => {
+    try {
+      const list = await api.getVersions();
+      setVersions(list);
+      const validIds = new Set(list.map((v) => v.id));
+      const activePrimary =
+        list.length > 0 && !validIds.has(currentVersion) ? list[0].id : currentVersion;
+      if (activePrimary !== currentVersion) {
+        setCurrentVersion(activePrimary);
+      }
+      setParallelVersions((prev) => {
+        let next = prev.filter((id) => validIds.has(id) && id !== activePrimary);
+        if (next.length === 0 && list.length > 1) {
+          const other = list.find((v) => v.id !== activePrimary);
+          if (other) next = [other.id];
+        }
+        return persistParallelVersions(next, activePrimary);
+      });
+    } catch {
+      // ignore
+    }
+  }, [currentVersion, persistParallelVersions]);
+
+  // Chargement initial
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [vList, prefs, bmList] = await Promise.all([
+          api.getVersions(),
+          api.getPreferences().catch(() => ({} as Record<string, string>)),
+          api.listBookmarks().catch(() => [] as Bookmark[]),
+        ]);
+        if (!active) return;
+
+        setVersions(vList);
+        setBookmarks(bmList);
+        setSettings((prev) => ({ ...prev, ...parseSettings(prefs) }));
+        setPlanProgress(parseJson<Record<string, string[]>>(prefs.planProgress, {}));
+        setRecents(parseJson<RecentChapter[]>(prefs.recentChapters, []));
+        setReadingGoals(parseJson<ReadingGoal[]>(prefs.readingGoals, []));
+        setActiveGoalId(prefs.activeReadingGoalId || null);
+        if (prefs.sidebarCollapsed === "true") setSidebarCollapsed(true);
+
+        const initialVersion =
+          prefs.lastVersion && vList.some((v) => v.id === prefs.lastVersion)
+            ? prefs.lastVersion
+            : (vList[0]?.id ?? "ls1910");
+        const validIds = new Set(vList.map((v) => v.id));
+        const savedParallel = parseJson<string[]>(prefs.parallelVersions, []);
+        let initialParallelList = Array.from(
+          new Set(savedParallel.filter((id) => validIds.has(id) && id !== initialVersion)),
+        );
+        if (initialParallelList.length === 0 && vList.length > 1) {
+          initialParallelList = pickDefaultParallelVersions(initialVersion, vList, 2);
+        }
+        const initialBook = Number(prefs.lastBook) > 0 ? Number(prefs.lastBook) : 43;
+        const initialChapter = Number(prefs.lastChapter) > 0 ? Number(prefs.lastChapter) : 1;
+
+        setCurrentVersion(initialVersion);
+        setParallelVersions(initialParallelList);
+        setBookNr(initialBook);
+        setChapterNr(initialChapter);
+
+        setHydrated(true);
+        refreshAudioCount();
+      } catch (e) {
+        if (!active) return;
+        setInitError(e instanceof Error ? e.message : "Impossible de joindre la base locale.");
+        setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [refreshAudioCount]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    refreshBooks(currentVersion);
+  }, [hydrated, currentVersion, refreshBooks]);
+
+  const loadChapter = useCallback(async (vId: string, bNr: number, chNr: number) => {
+    setLoading(true);
+    try {
+      const data = await api.getChapter(vId, bNr, chNr);
+      setChapter(data);
+      setInitError(null);
+      setRecents((prev) => {
+        const entry: RecentChapter = {
+          versionId: data.version_id,
+          versionShort: data.version_short_name,
+          bookNr: data.book_nr,
+          bookName: data.book_name,
+          chapter: data.chapter,
+        };
+        const next = [
+          entry,
+          ...prev.filter(
+            (x) =>
+              !(
+                x.versionId === entry.versionId &&
+                x.bookNr === entry.bookNr &&
+                x.chapter === entry.chapter
+              ),
+          ),
+        ].slice(0, 6);
+        api.savePreferences({ recentChapters: JSON.stringify(next) }).catch(() => {});
+        return next;
+      });
+    } catch (e) {
+      setInitError(e instanceof Error ? e.message : "Erreur de chargement du chapitre");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    loadChapter(currentVersion, bookNr, chapterNr);
+    api
+      .savePreferences({
+        lastVersion: currentVersion,
+        lastBook: String(bookNr),
+        lastChapter: String(chapterNr),
+      })
+      .catch(() => {});
+  }, [hydrated, currentVersion, bookNr, chapterNr, loadChapter]);
+
+  useEffect(() => {
+    if (!hydrated || !parallelEnabled || parallelVersions.length === 0) {
+      setParallelChapters([]);
+      setParallelLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setParallelLoading(true);
+    const activeIds = parallelVersions.filter((id) => id !== currentVersion);
+    Promise.all(
+      activeIds.map((vId) => api.getChapter(vId, bookNr, chapterNr).catch(() => null)),
+    )
+      .then((results) => {
+        if (cancelled) return;
+        setParallelChapters(results.filter((c): c is ChapterResponse => c !== null));
+      })
+      .finally(() => {
+        if (!cancelled) setParallelLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, parallelEnabled, parallelVersions, currentVersion, bookNr, chapterNr]);
+
+  // Raccourcis clavier exacts bible.com : /, B, C, Ctrl+K, Flèches
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (
+        bookModalOpen ||
+        versionsModalOpen ||
+        exploreOpen ||
+        searchOpen ||
+        offlineOpen ||
+        goalsModalOpen ||
+        noteEditorTarget !== null
+      )
+        return;
+
+      if (e.key === "/") {
+        e.preventDefault();
+        setComboOpenSignal((s) => s + 1);
+      } else if (e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        setBookModalOpen(true);
+      } else if (e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        setCompanionOpen((o) => !o);
+      } else if (e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        handleToggleAutoScroll();
+      } else if (e.key === "ArrowLeft" && chapter?.prev) {
+        navigateToRef(chapter.prev);
+      } else if (e.key === "ArrowRight" && chapter?.next) {
+        navigateToRef(chapter.next);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const updateSettings = useCallback((patch: Partial<ReaderSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      const serialized: Record<string, string> = {};
+      for (const [k, v] of Object.entries(patch)) {
+        serialized[k] = String(v);
+      }
+      api.savePreferences(serialized).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      api.savePreferences({ sidebarCollapsed: String(next) }).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const handleTogglePlanStep = useCallback((planId: string, stepKey: string) => {
+    setPlanProgress((prev) => {
+      const current = new Set(prev[planId] ?? []);
+      if (current.has(stepKey)) current.delete(stepKey);
+      else current.add(stepKey);
+      const next = { ...prev, [planId]: Array.from(current) };
+      api.savePreferences({ planProgress: JSON.stringify(next) }).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const activeGoal = useMemo(
+    () => (activeGoalId ? (readingGoals.find((g) => g.id === activeGoalId) ?? null) : null),
+    [readingGoals, activeGoalId],
+  );
+
+  const persistGoals = useCallback((nextGoals: ReadingGoal[]) => {
+    api.savePreferences({ readingGoals: JSON.stringify(nextGoals) }).catch(() => {});
+  }, []);
+
+  const persistActiveGoalId = useCallback((nextId: string | null) => {
+    api.savePreferences({ activeReadingGoalId: nextId ?? "" }).catch(() => {});
+  }, []);
+
+  const applyVersionForGoal = useCallback(
+    (goalVersionId?: string) => {
+      if (!goalVersionId || goalVersionId === currentVersion) return;
+      if (!versions.some((v) => v.id === goalVersionId)) return;
+      setParallelVersions((prev) =>
+        prev.includes(goalVersionId)
+          ? persistParallelVersions(
+              prev.map((id) => (id === goalVersionId ? currentVersion : id)),
+              goalVersionId,
+            )
+          : prev,
+      );
+      setCurrentVersion(goalVersionId);
+    },
+    [currentVersion, versions, persistParallelVersions],
+  );
+
+  const handleCreateGoal = useCallback(
+    (title: string, bookNrs: number[], versionId: string) => {
+      const created = createReadingGoal(title, bookNrs, versionId);
+      if (created.bookNrs.length === 0) return;
+      setReadingGoals((prev) => {
+        const next = [created, ...prev];
+        persistGoals(next);
+        return next;
+      });
+      setActiveGoalId(created.id);
+      persistActiveGoalId(created.id);
+      applyVersionForGoal(versionId);
+      setBookNr(created.currentBookNr);
+      setChapterNr(created.currentChapter);
+      setFlashVerse(null);
+      setGoalsModalOpen(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [persistGoals, persistActiveGoalId, applyVersionForGoal],
+  );
+
+  const handleSelectGoal = useCallback(
+    (goalId: string) => {
+      const target = readingGoals.find((g) => g.id === goalId);
+      if (!target) return;
+      setActiveGoalId(target.id);
+      persistActiveGoalId(target.id);
+      applyVersionForGoal(target.versionId);
+      setBookNr(target.currentBookNr);
+      setChapterNr(target.currentChapter);
+      setFlashVerse(null);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [readingGoals, persistActiveGoalId, applyVersionForGoal],
+  );
+
+  const handleResetGoal = useCallback(
+    (goalId: string) => {
+      setReadingGoals((prev) => {
+        const next = prev.map((g) => {
+          if (g.id !== goalId) return g;
+          return {
+            ...g,
+            currentBookNr: g.bookNrs[0] ?? 1,
+            currentChapter: 1,
+            completedChapters: [],
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        persistGoals(next);
+        return next;
+      });
+    },
+    [persistGoals],
+  );
+
+  const handleUpdateGoal = useCallback(
+    (goalId: string, title: string, bookNrs: number[], versionId: string) => {
+      const sorted = Array.from(new Set(bookNrs.filter((n) => n >= 1 && n <= 66))).sort(
+        (a, b) => a - b,
+      );
+      if (sorted.length === 0) return;
+      const cleanTitle = title.trim() || "Mon objectif de lecture";
+      setReadingGoals((prev) => {
+        const next = prev.map((g) => {
+          if (g.id !== goalId) return g;
+          const keepCurrent = sorted.includes(g.currentBookNr);
+          return {
+            ...g,
+            title: cleanTitle,
+            versionId,
+            bookNrs: sorted,
+            currentBookNr: keepCurrent ? g.currentBookNr : sorted[0],
+            currentChapter: keepCurrent ? g.currentChapter : 1,
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        persistGoals(next);
+        return next;
+      });
+      if (activeGoalId === goalId) {
+        applyVersionForGoal(versionId);
+      }
+    },
+    [persistGoals, activeGoalId, applyVersionForGoal],
+  );
+
+  const handleDeleteGoal = useCallback(
+    (goalId: string) => {
+      setReadingGoals((prev) => {
+        const next = prev.filter((g) => g.id !== goalId);
+        persistGoals(next);
+        return next;
+      });
+      if (activeGoalId === goalId) {
+        setActiveGoalId(null);
+        persistActiveGoalId(null);
+      }
+    },
+    [activeGoalId, persistGoals, persistActiveGoalId],
+  );
+
+  const handleToggleGoalChapterDone = useCallback(() => {
+    if (!activeGoal) return;
+    const key = goalChapterKey(activeGoal.currentBookNr, activeGoal.currentChapter);
+    setReadingGoals((prev) => {
+      const next = prev.map((g) => {
+        if (g.id !== activeGoal.id) return g;
+        const set = new Set(g.completedChapters);
+        if (set.has(key)) set.delete(key);
+        else set.add(key);
+        return {
+          ...g,
+          completedChapters: Array.from(set),
+          updatedAt: new Date().toISOString(),
+        };
+      });
+      persistGoals(next);
+      return next;
+    });
+  }, [activeGoal, persistGoals]);
+
+  const handleCompleteGoalChapterAndNext = useCallback(
+    (options?: { scrollBehavior?: ScrollBehavior; keepAudioPlaying?: boolean }) => {
+      if (!activeGoal) return;
+      const doneKey = goalChapterKey(activeGoal.currentBookNr, activeGoal.currentChapter);
+      const nextStep = getGoalNextStep(activeGoal, books);
+      setReadingGoals((prev) => {
+        const next = prev.map((g) => {
+          if (g.id !== activeGoal.id) return g;
+          const set = new Set(g.completedChapters);
+          set.add(doneKey);
+          return {
+            ...g,
+            currentBookNr: nextStep?.bookNr ?? g.currentBookNr,
+            currentChapter: nextStep?.chapter ?? g.currentChapter,
+            completedChapters: Array.from(set),
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        persistGoals(next);
+        return next;
+      });
+      if (nextStep) {
+        setBookNr(nextStep.bookNr);
+        setChapterNr(nextStep.chapter);
+        setFlashVerse(null);
+        if (options?.keepAudioPlaying) {
+          setAutoPlaySignal((s) => s + 1);
+        }
+        window.scrollTo({ top: 0, behavior: options?.scrollBehavior ?? "smooth" });
+      }
+    },
+    [activeGoal, books, persistGoals],
+  );
+
+  const handleSetGoalPositionHere = useCallback(() => {
+    if (!activeGoal || !activeGoal.bookNrs.includes(bookNr)) return;
+    setReadingGoals((prev) => {
+      const next = prev.map((g) =>
+        g.id === activeGoal.id
+          ? {
+              ...g,
+              currentBookNr: bookNr,
+              currentChapter: chapterNr,
+              updatedAt: new Date().toISOString(),
+            }
+          : g,
+      );
+      persistGoals(next);
+      return next;
+    });
+  }, [activeGoal, bookNr, chapterNr, persistGoals]);
+
+  const handleResumeActiveGoal = useCallback(() => {
+    if (!activeGoal) return;
+    applyVersionForGoal(activeGoal.versionId);
+    setBookNr(activeGoal.currentBookNr);
+    setChapterNr(activeGoal.currentChapter);
+    setFlashVerse(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeGoal, applyVersionForGoal]);
+
+  const navigateToRef = useCallback(
+    (target: ChapterRef, verse?: number) => {
+      const isAdvancingOnActiveGoal =
+        !verse &&
+        activeGoal !== null &&
+        bookNr === activeGoal.currentBookNr &&
+        chapterNr === activeGoal.currentChapter &&
+        chapter?.next?.book_nr === target.book_nr &&
+        chapter?.next?.chapter === target.chapter;
+
+      if (isAdvancingOnActiveGoal) {
+        handleCompleteGoalChapterAndNext();
+        return;
+      }
+
+      setBookNr(target.book_nr);
+      setChapterNr(target.chapter);
+      setFlashVerse(verse ?? null);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (verse) window.setTimeout(() => setFlashVerse(null), 2600);
+    },
+    [activeGoal, bookNr, chapterNr, chapter?.next, handleCompleteGoalChapterAndNext],
+  );
+
+  const handleJumpVerse = useCallback(
+    (bNr: number, chNr: number, vNr?: number, autoPlay?: boolean) => {
+      setBookNr(bNr);
+      setChapterNr(chNr);
+      setFlashVerse(vNr ?? null);
+      if (vNr) window.setTimeout(() => setFlashVerse(null), 2600);
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+      if (autoPlay) {
+        userDisabledAutoScrollInAudioRef.current = false;
+        setAudioVisible(true);
+        setAudioMinimized(false);
+        setAutoPlaySignal((s) => s + 1);
+        if (vNr && vNr > 1) {
+          setSeekVerseRequest({ key: `${bNr}:${chNr}`, verse: vNr, seq: Date.now() });
+        }
+      }
+    },
+    [],
+  );
+
+  const handleJumpFromBookmark = useCallback(
+    (vId: string, bNr: number, chNr: number, vNr: number) => {
+      setCurrentVersion(vId);
+      setBookNr(bNr);
+      setChapterNr(chNr);
+      setFlashVerse(vNr);
+      window.setTimeout(() => setFlashVerse(null), 2600);
+    },
+    [],
+  );
+
+  const handleSaveBookmark = useCallback(
+    async (verseNum: number, note?: string, color?: HighlightColor) => {
+      if (!chapter) return;
+      await api.saveBookmark({
+        version_id: chapter.version_id,
+        book_nr: chapter.book_nr,
+        chapter: chapter.chapter,
+        verse: verseNum,
+        note,
+        color,
+      });
+      await refreshBookmarks();
+    },
+    [chapter, refreshBookmarks],
+  );
+
+  const handleDeleteBookmark = useCallback(
+    async (id: number) => {
+      await api.deleteBookmark(id);
+      await refreshBookmarks();
+    },
+    [refreshBookmarks],
+  );
+
+  const openNoteEditorForVerses = useCallback(
+    (verseNums: number[]) => {
+      if (!chapter || verseNums.length === 0) return;
+      const sorted = [...verseNums].sort((a, b) => a - b);
+      const verseText = sorted
+        .map((vn) => chapter.verses.find((v) => v.verse === vn)?.text)
+        .filter(Boolean)
+        .join(" ");
+      const existingBookmark = bookmarks.find(
+        (b) =>
+          b.version_id === chapter.version_id &&
+          b.book_nr === chapter.book_nr &&
+          b.chapter === chapter.chapter &&
+          b.verse === sorted[0],
+      );
+      setNoteEditorTarget({
+        versionId: chapter.version_id,
+        versionShort: chapter.version_short_name,
+        bookNr: chapter.book_nr,
+        bookName: chapter.book_name,
+        chapter: chapter.chapter,
+        verses: sorted,
+        verseText,
+        existingBookmark,
+      });
+    },
+    [chapter, bookmarks],
+  );
+
+  const openNoteEditorForBookmark = useCallback(
+    (bm: Bookmark) => {
+      const vShort =
+        versions.find((v) => v.id === bm.version_id)?.short_name ?? bm.version_id.toUpperCase();
+      setNoteEditorTarget({
+        versionId: bm.version_id,
+        versionShort: vShort,
+        bookNr: bm.book_nr,
+        bookName: bm.book_name,
+        chapter: bm.chapter,
+        verses: [bm.verse],
+        verseText: bm.verse_text,
+        existingBookmark: bm,
+      });
+    },
+    [versions],
+  );
+
+  const handleSaveNoteFromModal = useCallback(
+    async (target: NoteEditorTarget, note: string, color: HighlightColor) => {
+      const [firstVerse, ...restVerses] = target.verses;
+      if (firstVerse === undefined) return;
+      await api.saveBookmark({
+        version_id: target.versionId,
+        book_nr: target.bookNr,
+        chapter: target.chapter,
+        verse: firstVerse,
+        note,
+        color,
+      });
+      if (restVerses.length > 0 && color) {
+        for (const vn of restVerses) {
+          await api.saveBookmark({
+            version_id: target.versionId,
+            book_nr: target.bookNr,
+            chapter: target.chapter,
+            verse: vn,
+            color,
+          });
+        }
+      }
+      await refreshBookmarks();
+      setNoteEditorTarget(null);
+    },
+    [refreshBookmarks],
+  );
+
+  const handleDeleteFromNoteModal = useCallback(
+    async (bookmarkId: number) => {
+      await handleDeleteBookmark(bookmarkId);
+      setNoteEditorTarget(null);
+    },
+    [handleDeleteBookmark],
+  );
+
+  const handleCompareVerses = useCallback(
+    async (verseNums: number[]) => {
+      if (verseNums.length === 0) return;
+      const vStart = Math.min(...verseNums);
+      const vEnd = Math.max(...verseNums);
+      const items = await Promise.all(
+        versions.map(async (v) => {
+          try {
+            const res = await api.getVersesBatch(v.id, [[bookNr, chapterNr, vStart, vEnd]]);
+            return {
+              versionShort: v.short_name,
+              lang: v.language,
+              text: res[0]?.text ?? "—",
+            };
+          } catch {
+            return { versionShort: v.short_name, lang: v.language, text: "—" };
+          }
+        }),
+      );
+      setCompareState({ verses: verseNums, items });
+    },
+    [versions, bookNr, chapterNr],
+  );
+
+  const handleAudioEndedNext = useCallback(() => {
+    if (
+      activeGoal &&
+      bookNr === activeGoal.currentBookNr &&
+      chapterNr === activeGoal.currentChapter
+    ) {
+      handleCompleteGoalChapterAndNext({ keepAudioPlaying: true });
+      return;
+    }
+    if (chapter?.next) {
+      setBookNr(chapter.next.book_nr);
+      setChapterNr(chapter.next.chapter);
+      setAutoPlaySignal((s) => s + 1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [activeGoal, bookNr, chapterNr, chapter, handleCompleteGoalChapterAndNext]);
+
+  const handleScrollBottomNext = useCallback(() => {
+    if (
+      activeGoal &&
+      bookNr === activeGoal.currentBookNr &&
+      chapterNr === activeGoal.currentChapter
+    ) {
+      const nextStep = getGoalNextStep(activeGoal, books);
+      if (nextStep) {
+        handleCompleteGoalChapterAndNext({ scrollBehavior: "instant" });
+      } else {
+        setAutoScrollEnabled(false);
+      }
+      return;
+    }
+    if (chapter?.next) {
+      setBookNr(chapter.next.book_nr);
+      setChapterNr(chapter.next.chapter);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    } else {
+      setAutoScrollEnabled(false);
+    }
+  }, [activeGoal, books, bookNr, chapterNr, chapter, handleCompleteGoalChapterAndNext]);
+
+  const handleToggleAutoScroll = useCallback(() => {
+    setAutoScrollEnabled((prev) => {
+      const next = !prev;
+      if (!next && audioPlaying) {
+        userDisabledAutoScrollInAudioRef.current = true;
+        autoStartedByAudioRef.current = false;
+      } else if (next) {
+        userDisabledAutoScrollInAudioRef.current = false;
+        autoStartedByAudioRef.current = false;
+      }
+      return next;
+    });
+  }, [audioPlaying]);
+
+  const handleStopAutoScroll = useCallback(() => {
+    setAutoScrollEnabled(false);
+    if (audioPlaying) {
+      userDisabledAutoScrollInAudioRef.current = true;
+    }
+    autoStartedByAudioRef.current = false;
+  }, [audioPlaying]);
+
+  // Couple automatiquement le défilement à la lecture audio en mode "sync_audio"
+  useEffect(() => {
+    if (!audioVisible) {
+      userDisabledAutoScrollInAudioRef.current = false;
+      if (autoStartedByAudioRef.current) {
+        setAutoScrollEnabled(false);
+        autoStartedByAudioRef.current = false;
+      }
+      return;
+    }
+    if (audioPlaying && settings.autoScrollMode === "sync_audio") {
+      if (!userDisabledAutoScrollInAudioRef.current) {
+        setAutoScrollEnabled(true);
+        autoStartedByAudioRef.current = true;
+      }
+    } else if (!audioPlaying && autoStartedByAudioRef.current) {
+      setAutoScrollEnabled(false);
+    }
+  }, [audioPlaying, audioVisible, settings.autoScrollMode]);
+
+  const { manualPaused: autoScrollManualPaused, effectiveSpeed: autoScrollEffectiveSpeed } =
+    useAutoScroll({
+      enabled: autoScrollEnabled,
+      onStop: handleStopAutoScroll,
+      mode: settings.autoScrollMode,
+      speedPxPerSec: settings.autoScrollSpeed,
+      stopOnManual: settings.autoScrollStopOnManual,
+      nextChapterAtBottom: settings.autoScrollNextChapter,
+      audioPlaying,
+      audioDuration,
+      playbackRate: settings.playbackRate,
+      activeAudioVerse: audioVisible ? activeAudioVerse : null,
+      hasExactTimestamps: (chapter?.verse_timestamps?.length ?? 0) > 0,
+      chapterKey: `${currentVersion}:${bookNr}:${chapterNr}`,
+      onReachBottomNext: handleScrollBottomNext,
+    });
+
+  const handleAudioChanged = useCallback(() => {
+    refreshAudioCount();
+    refreshBooks(currentVersion);
+    loadChapter(currentVersion, bookNr, chapterNr);
+  }, [refreshAudioCount, refreshBooks, loadChapter, currentVersion, bookNr, chapterNr]);
+
+  const handleOpenBookInfo = useCallback(() => {
+    setCompanionOpen(true);
+    setCompanionTab("explorer");
+    setShowBookInfoSignal((s) => s + 1);
+  }, []);
+
+  const bookmarksByVerse = useMemo(() => {
+    const map = new Map<number, Bookmark>();
+    for (const bm of bookmarks) {
+      if (
+        bm.version_id === currentVersion &&
+        bm.book_nr === bookNr &&
+        bm.chapter === chapterNr
+      ) {
+        map.set(bm.verse, bm);
+      }
+    }
+    return map;
+  }, [bookmarks, currentVersion, bookNr, chapterNr]);
+
+  const currentBookInfo = useMemo(
+    () => books.find((b) => b.book_nr === bookNr) ?? null,
+    [books, bookNr],
+  );
+
+  const handleToggleParallel = useCallback(() => {
+    setParallelEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        setCompanionOpen(false);
+        const defaults = pickDefaultParallelVersions(currentVersion, versions, 2);
+        setParallelVersions(persistParallelVersions(defaults, currentVersion));
+      }
+      return next;
+    });
+  }, [currentVersion, versions, persistParallelVersions]);
+
+  const handleChangePrimaryVersion = useCallback(
+    (nextId: string) => {
+      if (nextId === currentVersion) return;
+      if (parallelVersions.includes(nextId)) {
+        const nextParallel = parallelVersions.map((id) => (id === nextId ? currentVersion : id));
+        setParallelVersions(persistParallelVersions(nextParallel, nextId));
+      }
+      setCurrentVersion(nextId);
+    },
+    [currentVersion, parallelVersions, persistParallelVersions],
+  );
+
+  const handleChangeParallelVersion = useCallback(
+    (extraIndex: number, nextId: string) => {
+      const targetCurrent = parallelVersions[extraIndex];
+      if (!targetCurrent || targetCurrent === nextId) return;
+      if (nextId === currentVersion) {
+        const nextParallel = [...parallelVersions];
+        nextParallel[extraIndex] = currentVersion;
+        setCurrentVersion(targetCurrent);
+        setParallelVersions(persistParallelVersions(nextParallel, targetCurrent));
+        return;
+      }
+      const otherIdx = parallelVersions.indexOf(nextId);
+      const nextParallel = [...parallelVersions];
+      if (otherIdx !== -1 && otherIdx !== extraIndex) {
+        nextParallel[otherIdx] = targetCurrent;
+      }
+      nextParallel[extraIndex] = nextId;
+      setParallelVersions(persistParallelVersions(nextParallel, currentVersion));
+    },
+    [currentVersion, parallelVersions, persistParallelVersions],
+  );
+
+  const openVersionsModalSelect = useCallback(() => {
+    setVersionsModalMode("select");
+    setVersionsModalOpen(true);
+  }, []);
+
+  const openVersionsModalAddParallel = useCallback(() => {
+    setVersionsModalMode("add_parallel");
+    setVersionsModalOpen(true);
+  }, []);
+
+  const handleAddParallelVersion = openVersionsModalAddParallel;
+
+  const handleRemoveParallelVersion = useCallback(
+    (extraIndex: number) => {
+      const next = parallelVersions.filter((_, idx) => idx !== extraIndex);
+      setParallelVersions(persistParallelVersions(next, currentVersion));
+      if (next.length === 0) {
+        setParallelEnabled(false);
+      }
+    },
+    [currentVersion, parallelVersions, persistParallelVersions],
+  );
+
+  const handleMoveColumnLeft = useCallback(
+    (colIndex: number) => {
+      if (colIndex <= 0) return;
+      if (colIndex === 1 && parallelVersions.length > 0) {
+        const swapped = parallelVersions[0];
+        const nextParallel = [currentVersion, ...parallelVersions.slice(1)];
+        setCurrentVersion(swapped);
+        setParallelVersions(persistParallelVersions(nextParallel, swapped));
+        return;
+      }
+      const extraIdx = colIndex - 1;
+      if (extraIdx <= 0 || extraIdx >= parallelVersions.length) return;
+      const nextParallel = [...parallelVersions];
+      [nextParallel[extraIdx - 1], nextParallel[extraIdx]] = [
+        nextParallel[extraIdx],
+        nextParallel[extraIdx - 1],
+      ];
+      setParallelVersions(persistParallelVersions(nextParallel, currentVersion));
+    },
+    [currentVersion, parallelVersions, persistParallelVersions],
+  );
+
+  const handlePlayFromVerse = useCallback(
+    (verseNum: number) => {
+      userDisabledAutoScrollInAudioRef.current = false;
+      setAudioVisible(true);
+      setAudioMinimized(false);
+      setSeekVerseRequest({
+        key: `${bookNr}:${chapterNr}`,
+        verse: verseNum,
+        seq: Date.now(),
+      });
+      setAutoPlaySignal((s) => s + 1);
+    },
+    [bookNr, chapterNr],
+  );
+
+  const handleToggleAudioHeader = useCallback(() => {
+    if (!audioVisible) {
+      userDisabledAutoScrollInAudioRef.current = false;
+      setAudioVisible(true);
+      setAudioMinimized(false);
+      setAutoPlaySignal((s) => s + 1);
+    } else if (audioMinimized) {
+      setAudioMinimized(false);
+      if (!audioPlaying) {
+        userDisabledAutoScrollInAudioRef.current = false;
+        setAutoPlaySignal((s) => s + 1);
+      }
+    } else if (audioPlaying) {
+      // Réduit sans couper la lecture
+      setAudioMinimized(true);
+    } else {
+      setAudioVisible(false);
+      setAudioMinimized(false);
+    }
+  }, [audioVisible, audioMinimized, audioPlaying]);
+
+  const audioBarExpanded = audioVisible && !audioMinimized;
+
+  const activeGoalFooter = useMemo(() => {
+    if (
+      !activeGoal ||
+      bookNr !== activeGoal.currentBookNr ||
+      chapterNr !== activeGoal.currentChapter
+    ) {
+      return null;
+    }
+    const nextStep = getGoalNextStep(activeGoal, books);
+    const isDone = activeGoal.completedChapters.includes(
+      goalChapterKey(activeGoal.currentBookNr, activeGoal.currentChapter),
+    );
+    return {
+      title: activeGoal.title,
+      isDone,
+      nextLabel: nextStep
+        ? `${getBookNameFromList(books, nextStep.bookNr)} ${nextStep.chapter}`
+        : null,
+      onCompleteAndNext: () => handleCompleteGoalChapterAndNext(),
+    };
+  }, [activeGoal, books, bookNr, chapterNr, handleCompleteGoalChapterAndNext]);
+
+  const activeVersionShort =
+    versions.find((v) => v.id === currentVersion)?.short_name ?? currentVersion.toUpperCase();
+
+  return (
+    <div
+      className="flex min-h-screen w-full overflow-x-clip"
+      style={{ backgroundColor: "var(--bg-canvas)" }}
+    >
+      {/* Barre latérale gauche exacte bible.com */}
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebar}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        recents={recents}
+        currentBookNr={bookNr}
+        currentChapter={chapterNr}
+        currentVersionId={currentVersion}
+        currentVersionShort={activeVersionShort}
+        downloadedAudioCount={downloadedAudioCount}
+        goalsCount={readingGoals.length}
+        hasActiveGoal={Boolean(activeGoal)}
+        onOpenHome={() => setExploreOpen(true)}
+        onFocusBible={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        onOpenDailyVerse={() => setExploreOpen(true)}
+        onOpenGoals={() => setGoalsModalOpen(true)}
+        onOpenPlans={() => setExploreOpen(true)}
+        onOpenOffline={() => setOfflineOpen(true)}
+        onOpenVersions={openVersionsModalSelect}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenBooks={() => setBookModalOpen(true)}
+        canParallel={versions.length > 1}
+        parallelEnabled={parallelEnabled}
+        onToggleParallel={handleToggleParallel}
+        companionOpen={companionOpen}
+        onToggleCompanion={() => setCompanionOpen((o) => !o)}
+        autoScrollEnabled={autoScrollEnabled}
+        onOpenAutoScrollSettings={() => setAutoScrollPopoverOpen(true)}
+        settings={settings}
+        onUpdateSettings={updateSettings}
+        onSelectRecent={(r) => handleJumpFromBookmark(r.versionId, r.bookNr, r.chapter, 1)}
+      />
+
+      {/* Zone principale droite */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar
+          versions={versions}
+          currentVersion={currentVersion}
+          books={books}
+          bookNr={bookNr}
+          bookName={chapter?.book_name ?? ""}
+          chapter={chapterNr}
+          chapterCount={chapter?.total_chapters ?? currentBookInfo?.chapter_count ?? 1}
+          audioVisible={audioVisible}
+          autoScrollEnabled={autoScrollEnabled}
+          companionOpen={companionOpen}
+          parallelEnabled={parallelEnabled}
+          settings={settings}
+          comboOpenSignal={comboOpenSignal}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onSelectChapter={(b, c, v) => handleJumpVerse(b, c, v, false)}
+          onOpenBooksModal={() => setBookModalOpen(true)}
+          onOpenVersionsModal={openVersionsModalSelect}
+          onOpenSearchModal={() => setSearchOpen(true)}
+          onOpenBookInfo={handleOpenBookInfo}
+          onToggleAudio={handleToggleAudioHeader}
+          onToggleAutoScroll={handleToggleAutoScroll}
+          onOpenAutoScrollSettings={() => setAutoScrollPopoverOpen((o) => !o)}
+          onToggleCompanion={() => setCompanionOpen((o) => !o)}
+          onToggleParallel={handleToggleParallel}
+          onUpdateSettings={updateSettings}
+        />
+
+        {activeGoal && (
+          <GoalBanner
+            goal={activeGoal}
+            versionShort={
+              activeGoal.versionId
+                ? (versions.find((v) => v.id === activeGoal.versionId)?.short_name ??
+                  activeGoal.versionId.toUpperCase())
+                : undefined
+            }
+            books={books}
+            currentBookNr={bookNr}
+            currentChapter={chapterNr}
+            onResumeGoal={handleResumeActiveGoal}
+            onCompleteAndNext={() => handleCompleteGoalChapterAndNext()}
+            onToggleChapterDone={handleToggleGoalChapterDone}
+            onSetGoalPositionHere={handleSetGoalPositionHere}
+            onOpenGoalsModal={() => setGoalsModalOpen(true)}
+            onDismissActive={() => {
+              setActiveGoalId(null);
+              persistActiveGoalId(null);
+            }}
+          />
+        )}
+
+        {initError && (
+          <div
+            className="mx-auto mt-3 w-[calc(100%-32px)] max-w-xl rounded-xl border px-4 py-3 text-sm"
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              borderColor: "var(--accent)",
+              color: "var(--accent)",
+            }}
+          >
+            {initError}
+          </div>
+        )}
+
+        {/* Contenu : Colonne de lecture centrée + Carte flottante Compagnon à droite */}
+        <div className="flex min-w-0 flex-1 items-start gap-6 px-0 xl:pr-6">
+          <Reader
+            chapter={chapter}
+            parallelChapters={parallelChapters}
+            parallelLoading={parallelLoading}
+            parallelEnabled={parallelEnabled}
+            versions={versions}
+            loading={loading}
+            settings={settings}
+            bookmarksByVerse={bookmarksByVerse}
+            flashVerse={flashVerse}
+            activeAudioVerse={audioVisible ? activeAudioVerse : null}
+            audioVisible={audioBarExpanded}
+            onNavigate={navigateToRef}
+            onOpenCrossRefs={(v) => setCrossRefsVerse(v)}
+            onOpenNoteEditor={openNoteEditorForVerses}
+            onPlayFromVerse={handlePlayFromVerse}
+            onCompareVerses={handleCompareVerses}
+            onSaveBookmark={handleSaveBookmark}
+            onChangeVersion={handleChangePrimaryVersion}
+            onChangeParallelVersion={handleChangeParallelVersion}
+            onAddParallelVersion={handleAddParallelVersion}
+            onRemoveParallelVersion={handleRemoveParallelVersion}
+            onMoveColumnLeft={handleMoveColumnLeft}
+            onCloseParallel={() => setParallelEnabled(false)}
+            onOpenVersionsModal={openVersionsModalSelect}
+            activeGoalFooter={activeGoalFooter}
+          />
+
+          <CompanionPanel
+            open={companionOpen}
+            tab={companionTab}
+            onChangeTab={setCompanionTab}
+            showBookInfoSignal={showBookInfoSignal}
+            versionId={currentVersion}
+            bookNr={bookNr}
+            bookName={chapter?.book_name ?? ""}
+            bookInfo={currentBookInfo}
+            chapter={chapterNr}
+            chapterCount={chapter?.total_chapters ?? currentBookInfo?.chapter_count ?? 1}
+            bookmarks={bookmarks}
+            onJump={(b, c, v) => handleJumpVerse(b, c, v, false)}
+            onJumpVersion={handleJumpFromBookmark}
+            onDeleteBookmark={handleDeleteBookmark}
+            onEditBookmark={openNoteEditorForBookmark}
+            onCreateNote={() => openNoteEditorForVerses([1])}
+            onOpenSearch={() => setSearchOpen(true)}
+            onOpenExploreModal={() => setExploreOpen(true)}
+            onOpenOffline={() => setOfflineOpen(true)}
+            onAudioChanged={handleAudioChanged}
+            onClose={() => setCompanionOpen(false)}
+          />
+        </div>
+      </div>
+
+      {/* Lecteur Audio bas exact bible.com */}
+      <AudioPlayer
+        visible={audioVisible}
+        minimized={audioMinimized}
+        onToggleMinimized={() => setAudioMinimized((m) => !m)}
+        sidebarCollapsed={sidebarCollapsed}
+        bookNr={bookNr}
+        bookName={chapter?.book_name ?? ""}
+        chapter={chapterNr}
+        currentVersionId={currentVersion}
+        currentVersionShort={activeVersionShort}
+        onSwitchToAudioVersion={() => handleChangePrimaryVersion("ls1910")}
+        verses={chapter?.verses ?? []}
+        verseTimestamps={chapter?.verse_timestamps ?? []}
+        audio={chapter?.audio ?? null}
+        autoPlaySignal={autoPlaySignal}
+        seekVerseRequest={seekVerseRequest}
+        autoAdvance={settings.autoAdvanceAudio}
+        playbackRate={settings.playbackRate}
+        onChangePlaybackRate={(rate) => updateSettings({ playbackRate: rate })}
+        onToggleAutoAdvance={() =>
+          updateSettings({ autoAdvanceAudio: !settings.autoAdvanceAudio })
+        }
+        autoScrollEnabled={autoScrollEnabled}
+        onToggleAutoScroll={handleToggleAutoScroll}
+        onDurationChange={setAudioDuration}
+        onActiveVerseChange={setActiveAudioVerse}
+        onPlayingChange={setAudioPlaying}
+        onEndedNext={handleAudioEndedNext}
+        onChapterDownloaded={handleAudioChanged}
+        onClose={() => {
+          setAudioVisible(false);
+          setAudioMinimized(false);
+        }}
+      />
+
+      {/* Pilule rapide & popover de réglage Défilement automatique */}
+      <AutoScrollMiniPill
+        visible={autoScrollEnabled && !autoScrollPopoverOpen}
+        manualPaused={autoScrollManualPaused}
+        effectiveSpeed={autoScrollEffectiveSpeed}
+        speedSetting={settings.autoScrollSpeed}
+        audioVisible={audioBarExpanded}
+        onChangeSpeed={(nextSpeed) => updateSettings({ autoScrollSpeed: nextSpeed })}
+        onOpenSettings={() => setAutoScrollPopoverOpen(true)}
+        onStop={handleStopAutoScroll}
+      />
+
+      <AutoScrollPopover
+        open={autoScrollPopoverOpen}
+        enabled={autoScrollEnabled}
+        manualPaused={autoScrollManualPaused}
+        effectiveSpeed={autoScrollEffectiveSpeed}
+        audioPlaying={audioPlaying}
+        audioVisible={audioBarExpanded}
+        settings={settings}
+        onToggleEnabled={handleToggleAutoScroll}
+        onUpdateSettings={updateSettings}
+        onClose={() => setAutoScrollPopoverOpen(false)}
+      />
+
+      {/* Modales */}
+      <BookChapterModal
+        open={bookModalOpen}
+        books={books}
+        currentBookNr={bookNr}
+        currentChapter={chapterNr}
+        onSelect={(b, c) => handleJumpVerse(b, c, undefined, false)}
+        onOpenBookInfo={handleOpenBookInfo}
+        onClose={() => setBookModalOpen(false)}
+      />
+
+      <VersionsModal
+        open={versionsModalOpen}
+        mode={versionsModalMode}
+        currentVersion={currentVersion}
+        parallelVersionIds={parallelEnabled ? [currentVersion, ...parallelVersions] : [currentVersion]}
+        installedCount={versions.length}
+        onSelectVersion={handleChangePrimaryVersion}
+        onCompareVersion={(id) => {
+          setCompanionOpen(false);
+          setParallelVersions((prev) => {
+            if (id === currentVersion || prev.includes(id)) return prev;
+            if (parallelEnabled) {
+              return persistParallelVersions([...prev, id], currentVersion);
+            }
+            if (prev.length === 0) {
+              return persistParallelVersions([id], currentVersion);
+            }
+            const next = [...prev];
+            next[0] = id;
+            return persistParallelVersions(next, currentVersion);
+          });
+          setParallelEnabled(true);
+        }}
+        onVersionsChanged={refreshVersions}
+        onClose={() => setVersionsModalOpen(false)}
+      />
+
+      <ExploreModal
+        open={exploreOpen}
+        versionId={currentVersion}
+        versionShortName={activeVersionShort}
+        planProgress={planProgress}
+        onTogglePlanStep={handleTogglePlanStep}
+        onJump={handleJumpVerse}
+        onClose={() => setExploreOpen(false)}
+      />
+
+      <GoalsModal
+        open={goalsModalOpen}
+        versions={versions}
+        currentVersionId={currentVersion}
+        books={books}
+        goals={readingGoals}
+        activeGoalId={activeGoalId}
+        onSelectGoal={handleSelectGoal}
+        onCreateGoal={handleCreateGoal}
+        onUpdateGoal={handleUpdateGoal}
+        onResetGoal={handleResetGoal}
+        onDeleteGoal={handleDeleteGoal}
+        onClose={() => setGoalsModalOpen(false)}
+      />
+
+      <SearchModal
+        open={searchOpen}
+        versionId={currentVersion}
+        versionShortName={activeVersionShort}
+        onJump={(b, c, v) => handleJumpVerse(b, c, v, false)}
+        onClose={() => setSearchOpen(false)}
+      />
+
+      <CrossRefsPanel
+        open={crossRefsVerse !== null}
+        versionId={currentVersion}
+        bookNr={bookNr}
+        bookName={chapter?.book_name ?? ""}
+        chapter={chapterNr}
+        verse={crossRefsVerse}
+        onJump={(b, c, v) => handleJumpVerse(b, c, v, false)}
+        onClose={() => setCrossRefsVerse(null)}
+      />
+
+      <OfflineManagerModal
+        open={offlineOpen}
+        onAudioChanged={handleAudioChanged}
+        onClose={() => setOfflineOpen(false)}
+      />
+
+      <NoteEditorModal
+        target={noteEditorTarget}
+        onSave={handleSaveNoteFromModal}
+        onDelete={handleDeleteFromNoteModal}
+        onClose={() => setNoteEditorTarget(null)}
+      />
+
+      {/* Modale Comparer multi-versions d'un verset */}
+      {compareState && chapter && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-0 sm:items-center sm:p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setCompareState(null);
+          }}
+        >
+          <div
+            className="flex max-h-[82vh] w-full flex-col overflow-hidden rounded-t-3xl border sm:max-w-xl sm:rounded-3xl"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+              boxShadow: "var(--shadow-soft)",
+            }}
+          >
+            <div
+              className="flex items-center justify-between border-b px-5 py-4"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <h2 className="text-base font-bold">
+                Comparer — {chapter.book_name} {chapter.chapter}:
+                {compareState.verses.join(",")}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCompareState(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"
+                style={{ color: "var(--text-secondary)" }}
+                aria-label="Fermer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {compareState.items.map((item) => (
+                <div
+                  key={item.versionShort}
+                  className="rounded-2xl p-3.5"
+                  style={{ backgroundColor: "var(--bg-secondary)" }}
+                >
+                  <div className="mb-1 flex items-center gap-2 text-xs font-bold">
+                    <span>{item.versionShort}</span>
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[10px] uppercase"
+                      style={{
+                        backgroundColor: "var(--bg-tile)",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      {item.lang}
+                    </span>
+                  </div>
+                  <p
+                    className="font-serif-reader text-base leading-relaxed"
+                    style={{ color: "var(--text-body)" }}
+                  >
+                    {item.text}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

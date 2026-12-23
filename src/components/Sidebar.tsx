@@ -1,0 +1,695 @@
+import React, { useEffect } from "react";
+import {
+  Bookmark,
+  BookOpen,
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsDown,
+  Columns2,
+  Globe,
+  HardDriveDownload,
+  Home,
+  PanelRight,
+  Search,
+  Sun,
+  Target,
+  X,
+} from "lucide-react";
+import { ReaderSettings, RecentChapter } from "../lib/types";
+
+interface SidebarProps {
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+  recents: RecentChapter[];
+  currentBookNr: number;
+  currentChapter: number;
+  currentVersionId: string;
+  currentVersionShort: string;
+  downloadedAudioCount: number;
+  goalsCount: number;
+  hasActiveGoal: boolean;
+  onOpenHome: () => void;
+  onFocusBible: () => void;
+  onOpenDailyVerse: () => void;
+  onOpenGoals: () => void;
+  onOpenPlans: () => void;
+  onOpenOffline: () => void;
+  onOpenVersions: () => void;
+  onOpenSearch: () => void;
+  onOpenBooks: () => void;
+  canParallel: boolean;
+  parallelEnabled: boolean;
+  onToggleParallel: () => void;
+  companionOpen: boolean;
+  onToggleCompanion: () => void;
+  autoScrollEnabled: boolean;
+  onOpenAutoScrollSettings: () => void;
+  settings: ReaderSettings;
+  onUpdateSettings: (patch: Partial<ReaderSettings>) => void;
+  onSelectRecent: (r: RecentChapter) => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  collapsed,
+  onToggleCollapse,
+  mobileOpen,
+  onCloseMobile,
+  recents,
+  currentBookNr,
+  currentChapter,
+  currentVersionId,
+  currentVersionShort,
+  downloadedAudioCount,
+  goalsCount,
+  hasActiveGoal,
+  onOpenHome,
+  onFocusBible,
+  onOpenDailyVerse,
+  onOpenGoals,
+  onOpenPlans,
+  onOpenOffline,
+  onOpenVersions,
+  onOpenSearch,
+  onOpenBooks,
+  canParallel,
+  parallelEnabled,
+  onToggleParallel,
+  companionOpen,
+  onToggleCompanion,
+  autoScrollEnabled,
+  onOpenAutoScrollSettings,
+  settings,
+  onUpdateSettings,
+  onSelectRecent,
+}) => {
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseMobile();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen, onCloseMobile]);
+
+  const run = (fn: () => void) => {
+    onCloseMobile();
+    fn();
+  };
+
+  return (
+    <>
+      {/* Sidebar Desktop sticky (220px <-> 64px) */}
+      <aside
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-[width] duration-200 lg:flex ${
+          collapsed ? "w-[64px]" : "w-[220px]"
+        }`}
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
+        {/* Header marque */}
+        <div
+          className={`flex h-[68px] shrink-0 items-center ${
+            collapsed ? "flex-col justify-center gap-1.5 px-1" : "justify-between px-3.5"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={onFocusBible}
+            className="flex min-w-0 items-center gap-2.5 text-left"
+            title="Sela — Bible & Audio"
+          >
+            <img
+              src="/icon.png"
+              alt="Sela"
+              className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm"
+            />
+            {!collapsed && (
+              <span
+                className="truncate text-[16px] font-bold tracking-tight"
+                style={{ color: "var(--text-primary)" }}
+              >
+                Sela
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-opacity hover:opacity-100 opacity-80"
+            style={{
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-nav)",
+            }}
+            title={collapsed ? "Déplier le menu" : "Replier le menu"}
+            aria-label={collapsed ? "Déplier le menu" : "Replier le menu"}
+          >
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </div>
+
+        {/* Navigation principale */}
+        <nav className={`flex flex-col gap-1 ${collapsed ? "px-1.5" : "px-2"}`}>
+          <button
+            type="button"
+            onClick={onOpenHome}
+            className={`flex items-center rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed
+                ? "flex-col justify-center gap-1 py-2 text-[10px]"
+                : "h-10 gap-3 px-3 text-[13px] font-medium"
+            }`}
+            style={{ color: "var(--text-nav)" }}
+          >
+            <Home className="h-[18px] w-[18px] shrink-0" />
+            <span className="truncate">Accueil</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onFocusBible}
+            className={`flex items-center rounded-xl transition-colors ${
+              collapsed
+                ? "flex-col justify-center gap-1 py-2 text-[10px]"
+                : "h-10 gap-3 px-3 text-[13px] font-semibold"
+            }`}
+            style={{
+              backgroundColor: "var(--nav-active-bg)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <BookOpen className="h-[18px] w-[18px] shrink-0" />
+            <span className="truncate">Bible</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenDailyVerse}
+            className={`flex items-center rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed
+                ? "flex-col justify-center gap-1 py-2 text-[10px]"
+                : "h-10 gap-3 px-3 text-[13px] font-medium"
+            }`}
+            style={{ color: "var(--text-nav)" }}
+          >
+            <Sun className="h-[18px] w-[18px] shrink-0" />
+            <span className="truncate">{collapsed ? "Jour" : "Verset du jour"}</span>
+          </button>
+        </nav>
+
+        {/* RÉCENTES (historique local SQLite) */}
+        {!collapsed && recents.length > 0 && (
+          <div className="mt-5 flex-1 overflow-y-auto px-2">
+            <div
+              className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Récentes
+            </div>
+            <div className="space-y-0.5">
+              {recents.slice(0, 6).map((r) => {
+                const isCurrent =
+                  r.bookNr === currentBookNr &&
+                  r.chapter === currentChapter &&
+                  r.versionId === currentVersionId;
+                return (
+                  <button
+                    key={`${r.versionId}-${r.bookNr}-${r.chapter}`}
+                    type="button"
+                    onClick={() => onSelectRecent(r)}
+                    className="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-white/10"
+                    style={{
+                      backgroundColor: isCurrent ? "rgba(255,255,255,0.06)" : "transparent",
+                    }}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                        style={{
+                          backgroundColor: "var(--bg-secondary)",
+                          color: "var(--text-secondary)",
+                        }}
+                      >
+                        <Bookmark className="h-3 w-3" />
+                      </span>
+                      <span
+                        className="line-clamp-2 text-[12px] font-medium leading-tight"
+                        style={{
+                          color: isCurrent ? "var(--text-primary)" : "var(--text-nav)",
+                        }}
+                      >
+                        {r.bookName} {r.chapter}
+                      </span>
+                    </div>
+                    <span
+                      className="shrink-0 text-[10px] font-semibold uppercase"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {r.versionShort.replace(/\s+\d{4}$/, "")}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {collapsed && <div className="flex-1" />}
+
+        {/* Séparateur & Navigation secondaire */}
+        <div
+          className={`mx-2 my-2 border-t pt-2 flex flex-col gap-1 ${collapsed ? "items-center" : ""}`}
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <button
+            type="button"
+            onClick={onOpenGoals}
+            className={`flex items-center justify-between rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed
+                ? "w-full flex-col justify-center gap-1 py-2 text-[10px]"
+                : "h-10 px-3 text-[13px] font-medium"
+            }`}
+            style={{ color: hasActiveGoal ? "var(--green)" : "var(--text-nav)" }}
+            title="Objectifs de lecture personnalisés"
+          >
+            <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
+              <Target className="h-[18px] w-[18px] shrink-0" />
+              <span className="truncate">{collapsed ? "Objectifs" : "Objectifs"}</span>
+            </span>
+            {!collapsed && goalsCount > 0 && (
+              <span
+                className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                style={{
+                  backgroundColor: hasActiveGoal ? "var(--green-soft)" : "var(--bg-secondary)",
+                  color: hasActiveGoal ? "var(--green)" : "var(--text-muted)",
+                }}
+              >
+                {goalsCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPlans}
+            className={`flex items-center rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed
+                ? "w-full flex-col justify-center gap-1 py-2 text-[10px]"
+                : "h-10 gap-3 px-3 text-[13px] font-medium"
+            }`}
+            style={{ color: "var(--text-nav)" }}
+          >
+            <CheckSquare className="h-[18px] w-[18px] shrink-0" />
+            <span className="truncate">Plans</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenOffline}
+            className={`flex items-center justify-between rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed
+                ? "w-full flex-col justify-center gap-1 py-2 text-[10px]"
+                : "h-10 px-3 text-[13px] font-medium"
+            }`}
+            style={{ color: "var(--text-nav)" }}
+            title={`Audio hors-ligne (${downloadedAudioCount} chapitres)`}
+          >
+            <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
+              <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
+              <span className="truncate">{collapsed ? "Audio" : "Audio hors-ligne"}</span>
+            </span>
+            {!collapsed && downloadedAudioCount > 0 && (
+              <span
+                className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+              >
+                {downloadedAudioCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Sélecteur langue/version en bas */}
+        <div className="p-2 pt-1">
+          <button
+            type="button"
+            onClick={onOpenVersions}
+            className={`flex h-10 w-full items-center rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed ? "justify-center px-1" : "justify-between px-3 text-[12px] font-medium"
+            }`}
+            style={{ color: "var(--text-nav)" }}
+            title="Versions & langues gratuites"
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <Globe className="h-[16px] w-[16px] shrink-0" />
+              {!collapsed && <span className="truncate">Français • {currentVersionShort}</span>}
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Tiroir Hamburger Tablette / Mobile (< lg) */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu de navigation"
+        >
+          {/* Fond assombri cliquable */}
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
+            onClick={onCloseMobile}
+          />
+
+          {/* Panneau latéral */}
+          <aside
+            className="relative flex h-full w-[290px] max-w-[85vw] flex-col border-r shadow-2xl"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            {/* En-tête */}
+            <div
+              className="flex h-14 shrink-0 items-center justify-between border-b px-4"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <button
+                type="button"
+                onClick={() => run(onFocusBible)}
+                className="flex min-w-0 items-center gap-2.5 text-left"
+              >
+                <img
+                  src="/icon.png"
+                  alt="Sela"
+                  className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm"
+                />
+                <span
+                  className="truncate text-[16px] font-bold tracking-tight"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Sela
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+                style={{ color: "var(--text-secondary)" }}
+                aria-label="Fermer le menu"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Zone scrollable */}
+            <div className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
+              {/* Navigation */}
+              <nav className="flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => run(onOpenHome)}
+                  className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                  style={{ color: "var(--text-nav)" }}
+                >
+                  <Home className="h-[18px] w-[18px] shrink-0" />
+                  <span>Accueil</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => run(onFocusBible)}
+                  className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition-colors"
+                  style={{
+                    backgroundColor: "var(--nav-active-bg)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <BookOpen className="h-[18px] w-[18px] shrink-0" />
+                  <span>Bible</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => run(onOpenDailyVerse)}
+                  className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                  style={{ color: "var(--text-nav)" }}
+                >
+                  <Sun className="h-[18px] w-[18px] shrink-0" />
+                  <span>Verset du jour</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => run(onOpenGoals)}
+                  className="flex h-10 items-center justify-between rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                  style={{ color: hasActiveGoal ? "var(--green)" : "var(--text-nav)" }}
+                >
+                  <span className="flex items-center gap-3">
+                    <Target className="h-[18px] w-[18px] shrink-0" />
+                    <span>Objectifs de lecture</span>
+                  </span>
+                  {goalsCount > 0 && (
+                    <span
+                      className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                      style={{
+                        backgroundColor: hasActiveGoal ? "var(--green-soft)" : "var(--bg-secondary)",
+                        color: hasActiveGoal ? "var(--green)" : "var(--text-muted)",
+                      }}
+                    >
+                      {goalsCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => run(onOpenPlans)}
+                  className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                  style={{ color: "var(--text-nav)" }}
+                >
+                  <CheckSquare className="h-[18px] w-[18px] shrink-0" />
+                  <span>Plans</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => run(onOpenOffline)}
+                  className="flex h-10 items-center justify-between rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                  style={{ color: "var(--text-nav)" }}
+                >
+                  <span className="flex items-center gap-3">
+                    <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
+                    <span>Audio hors-ligne</span>
+                  </span>
+                  {downloadedAudioCount > 0 && (
+                    <span
+                      className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                      style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+                    >
+                      {downloadedAudioCount}
+                    </span>
+                  )}
+                </button>
+              </nav>
+
+              {/* Outils de lecture */}
+              <div
+                className="border-t pt-3"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <div
+                  className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Outils de lecture
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => run(onOpenSearch)}
+                    className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                    style={{ color: "var(--text-nav)" }}
+                  >
+                    <Search className="h-[18px] w-[18px] shrink-0" />
+                    <span>Rechercher</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => run(onOpenBooks)}
+                    className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                    style={{ color: "var(--text-nav)" }}
+                  >
+                    <BookOpen className="h-[18px] w-[18px] shrink-0" />
+                    <span>Livres &amp; chapitres</span>
+                  </button>
+                  {canParallel && (
+                    <button
+                      type="button"
+                      onClick={() => run(onToggleParallel)}
+                      className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                      style={{
+                        color: parallelEnabled ? "var(--accent)" : "var(--text-nav)",
+                      }}
+                    >
+                      <Columns2 className="h-[18px] w-[18px] shrink-0" />
+                      <span>Comparer en parallèle</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => run(onToggleCompanion)}
+                    className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                    style={{
+                      color: companionOpen ? "var(--accent)" : "var(--text-nav)",
+                    }}
+                  >
+                    <PanelRight className="h-[18px] w-[18px] shrink-0" />
+                    <span>Explorer &amp; Notes</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => run(onOpenAutoScrollSettings)}
+                    className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                    style={{
+                      color: autoScrollEnabled ? "var(--accent)" : "var(--text-nav)",
+                    }}
+                  >
+                    <ChevronsDown className="h-[18px] w-[18px] shrink-0" />
+                    <span>Défilement automatique</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Apparence */}
+              <div
+                className="border-t pt-3"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <div
+                  className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Apparence
+                </div>
+                <div
+                  className="grid grid-cols-3 rounded-full p-1"
+                  style={{ backgroundColor: "var(--bg-secondary)" }}
+                >
+                  {(
+                    [
+                      { id: "dark", label: "Sombre" },
+                      { id: "light", label: "Clair" },
+                      { id: "sepia", label: "Sépia" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ theme: t.id })}
+                      className="h-8 rounded-full text-xs font-semibold transition-all"
+                      style={{
+                        backgroundColor:
+                          settings.theme === t.id ? "var(--inverse-bg-pure)" : "transparent",
+                        color:
+                          settings.theme === t.id ? "var(--inverse-fg)" : "var(--text-primary)",
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Récentes */}
+              {recents.length > 0 && (
+                <div
+                  className="border-t pt-3"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <div
+                    className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Récentes
+                  </div>
+                  <div className="space-y-0.5">
+                    {recents.slice(0, 6).map((r) => {
+                      const isCurrent =
+                        r.bookNr === currentBookNr &&
+                        r.chapter === currentChapter &&
+                        r.versionId === currentVersionId;
+                      return (
+                        <button
+                          key={`${r.versionId}-${r.bookNr}-${r.chapter}`}
+                          type="button"
+                          onClick={() => run(() => onSelectRecent(r))}
+                          className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-white/10"
+                          style={{
+                            backgroundColor: isCurrent ? "rgba(255,255,255,0.06)" : "transparent",
+                          }}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                              style={{
+                                backgroundColor: "var(--bg-secondary)",
+                                color: "var(--text-secondary)",
+                              }}
+                            >
+                              <Bookmark className="h-3 w-3" />
+                            </span>
+                            <span
+                              className="truncate text-[12px] font-medium"
+                              style={{
+                                color: isCurrent ? "var(--text-primary)" : "var(--text-nav)",
+                              }}
+                            >
+                              {r.bookName} {r.chapter}
+                            </span>
+                          </div>
+                          <span
+                            className="shrink-0 text-[10px] font-semibold uppercase"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            {r.versionShort.replace(/\s+\d{4}$/, "")}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Pied de tiroir */}
+            <div
+              className="shrink-0 border-t p-3"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <button
+                type="button"
+                onClick={() => run(onOpenVersions)}
+                className="flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-[12px] font-semibold transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--bg-secondary)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <Globe className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  Versions &amp; langues • {currentVersionShort}
+                </span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+};

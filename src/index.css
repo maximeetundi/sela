@@ -1,0 +1,315 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #121212;
+  --bg-elevated: #232121;
+  --bg-secondary: #353333;
+  --bg-tile: #474545;
+  --bg-surface: #353333;
+  --bg-hover: #3f3d3d;
+  --border-subtle: rgba(255, 255, 255, 0.14);
+  --border-control: #353333;
+  --border-strong: #4f4d4d;
+  --text-primary: #ffffff;
+  --text-body: #e8e6e6;
+  --text-nav: #bfbdbd;
+  --text-secondary: #a0a0a0;
+  --text-muted: #828080;
+  --inverse-bg: #edebeb;
+  --inverse-bg-pure: #ffffff;
+  --inverse-fg: #121212;
+  --nav-active-bg: rgba(255, 255, 255, 0.15);
+  --accent: #f04c59;
+  --accent-brand: #c9332b;
+  --accent-soft: rgba(240, 76, 89, 0.18);
+  --blue: #5b97df;
+  --blue-soft: rgba(91, 151, 223, 0.16);
+  --green: #22c55e;
+  --green-soft: rgba(34, 197, 94, 0.16);
+  --verse-flash: rgba(240, 76, 89, 0.28);
+  --shadow-soft: 0 20px 54px rgba(0, 0, 0, 0.68);
+  --player-bg: rgba(18, 18, 18, 0.95);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #ffffff;
+  --bg-elevated: #f6f4f4;
+  --bg-secondary: #eae8e8;
+  --bg-tile: #dddbdb;
+  --bg-surface: #edebeb;
+  --bg-hover: #e2e0e0;
+  --border-subtle: rgba(18, 18, 18, 0.12);
+  --border-control: #dddbdb;
+  --border-strong: #bfbdbd;
+  --text-primary: #121212;
+  --text-body: #1f1e1e;
+  --text-nav: #474545;
+  --text-secondary: #636161;
+  --text-muted: #828080;
+  --inverse-bg: #121212;
+  --inverse-bg-pure: #121212;
+  --inverse-fg: #ffffff;
+  --nav-active-bg: rgba(18, 18, 18, 0.09);
+  --accent: #f04c59;
+  --accent-brand: #c9332b;
+  --accent-soft: rgba(240, 76, 89, 0.12);
+  --blue: #3d79c2;
+  --blue-soft: rgba(61, 121, 194, 0.12);
+  --green: #16a34a;
+  --green-soft: rgba(22, 163, 74, 0.12);
+  --verse-flash: rgba(240, 76, 89, 0.2);
+  --shadow-soft: 0 18px 44px rgba(18, 18, 18, 0.14);
+  --player-bg: rgba(255, 255, 255, 0.96);
+  color-scheme: light;
+}
+
+[data-theme="sepia"] {
+  --bg-canvas: #f8f3e8;
+  --bg-elevated: #efe8d8;
+  --bg-secondary: #e4dbc7;
+  --bg-tile: #d7ccb4;
+  --bg-surface: #e4dbc7;
+  --bg-hover: #dcd1ba;
+  --border-subtle: rgba(43, 36, 28, 0.14);
+  --border-control: #d5c8ad;
+  --border-strong: #c0b092;
+  --text-primary: #2b241c;
+  --text-body: #332b22;
+  --text-nav: #4f4335;
+  --text-secondary: #6e5f4e;
+  --text-muted: #8c7c69;
+  --inverse-bg: #2b241c;
+  --inverse-bg-pure: #2b241c;
+  --inverse-fg: #f8f3e8;
+  --nav-active-bg: rgba(43, 36, 28, 0.1);
+  --accent: #b84237;
+  --accent-brand: #a3382e;
+  --accent-soft: rgba(184, 66, 55, 0.12);
+  --blue: #2e649c;
+  --blue-soft: rgba(46, 100, 156, 0.12);
+  --green: #2e7d47;
+  --green-soft: rgba(46, 125, 71, 0.12);
+  --verse-flash: rgba(184, 66, 55, 0.22);
+  --shadow-soft: 0 18px 44px rgba(43, 36, 28, 0.16);
+  --player-bg: rgba(240, 233, 216, 0.96);
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.font-serif-reader {
+  font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
+}
+
+.font-sans-reader {
+  font-family: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+}
+
+.verse-number {
+  color: var(--text-secondary);
+  font-family: "Inter Variable", "Inter", system-ui, sans-serif;
+  font-size: 0.68em;
+  font-weight: 400;
+  position: relative;
+  top: -0.42em;
+  margin-right: 0.3em;
+  line-height: 0;
+  user-select: none;
+}
+
+.verse-item {
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 0.12s ease;
+}
+
+/* Sélection fidèle à bible.com : soulignement pointillé #AAAAAA */
+.verse-selected {
+  border-bottom: 1.5px dotted #aaaaaa;
+  padding-bottom: 1px;
+}
+
+@keyframes flashFade {
+  0% {
+    background-color: var(--verse-flash);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+.verse-flash {
+  animation: flashFade 2.2s ease-out forwards;
+  border-radius: 4px;
+}
+
+/* Surlignage doux du verset en cours de lecture audio */
+.verse-audio-active {
+  background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius: 4px;
+  transition: background-color 0.2s ease;
+}
+
+/* 5 couleurs exactes de surlignage bible.com */
+.hl-yellow {
+  background-color: rgba(255, 254, 0, 0.28);
+  border-radius: 3px;
+}
+.hl-green {
+  background-color: rgba(93, 255, 121, 0.25);
+  border-radius: 3px;
+}
+.hl-blue {
+  background-color: rgba(0, 214, 255, 0.24);
+  border-radius: 3px;
+}
+.hl-purple {
+  background-color: rgba(198, 132, 255, 0.26);
+  border-radius: 3px;
+}
+.hl-pink {
+  background-color: rgba(255, 149, 239, 0.28);
+  border-radius: 3px;
+}
+.hl-peach {
+  background-color: rgba(255, 198, 111, 0.28);
+  border-radius: 3px;
+}
+
+[data-theme="dark"] .hl-yellow {
+  background-color: rgba(255, 254, 0, 0.22);
+}
+[data-theme="dark"] .hl-green {
+  background-color: rgba(93, 255, 121, 0.2);
+}
+[data-theme="dark"] .hl-blue {
+  background-color: rgba(0, 214, 255, 0.2);
+}
+[data-theme="dark"] .hl-purple {
+  background-color: rgba(255, 198, 111, 0.24);
+}
+[data-theme="dark"] .hl-pink {
+  background-color: rgba(255, 149, 239, 0.22);
+}
+
+/* Barre audio rouge corail 4px exacte bible.com */
+input[type="range"].audio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  cursor: pointer;
+  outline: none;
+}
+
+input[type="range"].audio-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].audio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -4px;
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+input[type="range"].audio-range:hover::-webkit-slider-thumb,
+input[type="range"].audio-range:active::-webkit-slider-thumb {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+input[type="range"].audio-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].audio-range::-moz-range-thumb {
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  border: none;
+  background: #ffffff;
+}
+
+/* Scrollbar discrète */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Colonnes de comparaison parallèle (2 à 4 versions) : largeur mini confortable + scroll horizontal */
+.parallel-grid {
+  --parallel-col-min: 275px;
+}
+@media (min-width: 640px) {
+  .parallel-grid {
+    --parallel-col-min: 300px;
+  }
+}
+@media (min-width: 1280px) {
+  .parallel-grid {
+    --parallel-col-min: 295px;
+  }
+}
+
+.parallel-scroll {
+  overflow-x: auto;
+  overscroll-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -1,0 +1,503 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Heading3,
+  Lightbulb,
+  List,
+  ListOrdered,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Pin,
+  Quote,
+  Save,
+  Sparkles,
+  StickyNote,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Bookmark, HighlightColor } from "../lib/types";
+
+export interface NoteEditorTarget {
+  versionId: string;
+  versionShort: string;
+  bookNr: number;
+  bookName: string;
+  chapter: number;
+  verses: number[];
+  verseText: string;
+  existingBookmark?: Bookmark;
+}
+
+interface NoteEditorModalProps {
+  target: NoteEditorTarget | null;
+  onSave: (target: NoteEditorTarget, note: string, color: HighlightColor) => Promise<void>;
+  onDelete?: (bookmarkId: number) => Promise<void>;
+  onClose: () => void;
+}
+
+const HIGHLIGHT_OPTIONS: { id: HighlightColor; label: string; dot: string }[] = [
+  { id: "", label: "Aucune", dot: "transparent" },
+  { id: "yellow", label: "Jaune", dot: "#FFFE00" },
+  { id: "green", label: "Vert", dot: "#5DFF79" },
+  { id: "blue", label: "Cyan", dot: "#00D6FF" },
+  { id: "purple", label: "Pêche", dot: "#FFC66F" },
+  { id: "pink", label: "Rose", dot: "#FF95EF" },
+];
+
+function formatVerseRange(nums: number[]): string {
+  if (nums.length === 0) return "";
+  const sorted = [...nums].sort((a, b) => a - b);
+  const ranges: string[] = [];
+  let start = sorted[0];
+  let end = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === end + 1) {
+      end = sorted[i];
+    } else {
+      ranges.push(start === end ? `${start}` : `${start}-${end}`);
+      start = sorted[i];
+      end = sorted[i];
+    }
+  }
+  ranges.push(start === end ? `${start}` : `${start}-${end}`);
+  return ranges.join(",");
+}
+
+function formatDateFr(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function normalizeColor(raw?: string): HighlightColor {
+  if (
+    raw === "yellow" ||
+    raw === "green" ||
+    raw === "blue" ||
+    raw === "purple" ||
+    raw === "pink"
+  ) {
+    return raw;
+  }
+  return "";
+}
+
+export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
+  target,
+  onSave,
+  onDelete,
+  onClose,
+}) => {
+  const [text, setText] = useState("");
+  const [color, setColor] = useState<HighlightColor>("");
+  const [expanded, setExpanded] = useState(false);
+  const [showQuote, setShowQuote] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!target) return;
+    setText(target.existingBookmark?.note ?? "");
+    setColor(normalizeColor(target.existingBookmark?.color));
+    setExpanded(false);
+    setShowQuote(true);
+    setSaving(false);
+    setDeleting(false);
+    setError(null);
+    const t = window.setTimeout(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    }, 40);
+    return () => window.clearTimeout(t);
+  }, [target]);
+
+  useEffect(() => {
+    if (!target) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        handleSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const stats = useMemo(() => {
+    const trimmed = text.trim();
+    const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    return { words, chars: text.length };
+  }, [text]);
+
+  if (!target) return null;
+
+  const refLabel = `${target.bookName} ${target.chapter}:${formatVerseRange(target.verses)}`;
+  const activeDot = HIGHLIGHT_OPTIONS.find((h) => h.id === color)?.dot ?? "transparent";
+  const lastEdited = formatDateFr(target.existingBookmark?.created_at);
+
+  const insertSnippet = (snippet: string, ensureLeadingNewline = false) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setText((prev) => `${prev}${ensureLeadingNewline && prev && !prev.endsWith("\n") ? "\n" : ""}${snippet}`);
+      return;
+    }
+    const start = el.selectionStart ?? text.length;
+    const end = el.selectionEnd ?? text.length;
+    const before = text.slice(0, start);
+    const after = text.slice(end);
+    const prefix =
+      ensureLeadingNewline && before.length > 0 && !before.endsWith("\n") ? "\n" : "";
+    const insertion = `${prefix}${snippet}`;
+    const next = `${before}${insertion}${after}`;
+    setText(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + insertion.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const handleSubmit = async () => {
+    if (saving || deleting) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(target, text, color);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Impossible d'enregistrer la note.");
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!target.existingBookmark || !onDelete || deleting || saving) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await onDelete(target.existingBookmark.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Impossible de supprimer la note.");
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Note sur ${refLabel}`}
+    >
+      <div
+        className={`flex w-full flex-col overflow-hidden rounded-t-3xl border transition-all sm:rounded-3xl ${
+          expanded
+            ? "h-[95vh] sm:h-[90vh] sm:max-w-[1060px]"
+            : "h-[92vh] sm:h-[78vh] sm:max-h-[760px] sm:max-w-[740px]"
+        }`}
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+          boxShadow: "var(--shadow-soft)",
+        }}
+      >
+        {/* En-tête */}
+        <div
+          className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-6"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+              style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+            >
+              <StickyNote className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-base font-bold sm:text-lg">{refLabel}</h2>
+                <span
+                  className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                  style={{
+                    backgroundColor: "var(--bg-secondary)",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  {target.versionShort}
+                </span>
+              </div>
+              <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                {lastEdited
+                  ? `Modifiée le ${lastEdited} • Stockée en local`
+                  : "Nouvelle note d'étude • Stockée en local (sans compte)"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="hidden h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10 sm:flex"
+              style={{ color: "var(--text-secondary)" }}
+              title={expanded ? "Réduire l'éditeur" : "Agrandir l'éditeur"}
+              aria-label={expanded ? "Réduire l'éditeur" : "Agrandir l'éditeur"}
+            >
+              {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+              style={{ color: "var(--text-secondary)" }}
+              aria-label="Fermer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Corps scrollable / éditeur flexible */}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-5">
+          {/* Citation du verset (repliable) */}
+          {target.verseText && (
+            <div
+              className="shrink-0 overflow-hidden rounded-2xl border"
+              style={{
+                borderColor: "var(--border-subtle)",
+                backgroundColor: "var(--bg-canvas)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setShowQuote((q) => !q)}
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-[11px] font-semibold"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Quote className="h-3 w-3" />
+                  <span>Passage cité ({refLabel})</span>
+                </span>
+                {showQuote ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+              {showQuote && (
+                <div
+                  className="max-h-[104px] overflow-y-auto border-t px-4 py-2.5 font-serif-reader text-sm leading-relaxed"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    borderLeftWidth: "3px",
+                    borderLeftColor: color ? activeDot : "var(--border-strong)",
+                    color: "var(--text-body)",
+                  }}
+                >
+                  « {target.verseText} »
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sélecteur de couleur + Barre d'outils rapide */}
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            {/* Pastilles surlignage */}
+            <div className="flex items-center gap-1.5">
+              <span
+                className="mr-1 text-[11px] font-semibold"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Couleur :
+              </span>
+              {HIGHLIGHT_OPTIONS.map((opt) => {
+                const active = color === opt.id;
+                return (
+                  <button
+                    key={opt.id || "none"}
+                    type="button"
+                    onClick={() => setColor(opt.id)}
+                    className="flex h-6 w-6 items-center justify-center rounded-full border transition-transform hover:scale-110"
+                    style={{
+                      backgroundColor: opt.dot === "transparent" ? "var(--bg-secondary)" : opt.dot,
+                      borderColor: active ? "var(--inverse-bg-pure)" : "var(--border-subtle)",
+                      boxShadow: active
+                        ? "0 0 0 2px var(--bg-elevated), 0 0 0 3.5px var(--inverse-bg-pure)"
+                        : "none",
+                    }}
+                    title={opt.id ? `Surligner en ${opt.label.toLowerCase()}` : "Sans surlignage"}
+                    aria-label={opt.label}
+                  >
+                    {!opt.id && <X className="h-3 w-3" style={{ color: "var(--text-muted)" }} />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Raccourcis d'insertion */}
+            <div className="flex flex-wrap items-center gap-1">
+              {[
+                {
+                  label: "Titre",
+                  icon: Heading3,
+                  action: () => insertSnippet("### ", true),
+                },
+                {
+                  label: "Liste",
+                  icon: List,
+                  action: () => insertSnippet("• ", true),
+                },
+                {
+                  label: "Numéro",
+                  icon: ListOrdered,
+                  action: () => insertSnippet("1. ", true),
+                },
+                {
+                  label: "Idée clé",
+                  icon: Lightbulb,
+                  action: () => insertSnippet("💡 Idée clé : ", true),
+                },
+                {
+                  label: "Application",
+                  icon: Pin,
+                  action: () => insertSnippet("📌 Application : ", true),
+                },
+                {
+                  label: "Prière",
+                  icon: Sparkles,
+                  action: () => insertSnippet("🙏 Prière : ", true),
+                },
+                {
+                  label: "Citer",
+                  icon: Quote,
+                  action: () => insertSnippet(`« ${target.verseText} » (${refLabel})\n`, true),
+                },
+              ].map((tool) => {
+                const Icon = tool.icon;
+                return (
+                  <button
+                    key={tool.label}
+                    type="button"
+                    onClick={tool.action}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      color: "var(--text-primary)",
+                    }}
+                    title={`Insérer : ${tool.label}`}
+                  >
+                    <Icon className="h-3 w-3" />
+                    <span className="hidden xs:inline sm:inline">{tool.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Grande zone d'écriture */}
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={`Écris tes réflexions, observations, prédications, références ou prières sur ${refLabel}...\n\nAstuce : utilise la barre ci-dessus pour structurer tes notes avec des titres, listes et sections.`}
+            className="min-h-[240px] w-full flex-1 resize-none rounded-2xl border p-4 text-[15px] leading-relaxed outline-none transition-colors focus:border-white/40"
+            style={{
+              backgroundColor: "var(--bg-canvas)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-body)",
+            }}
+          />
+
+          {error && (
+            <p className="text-xs font-medium" style={{ color: "var(--accent)" }}>
+              {error}
+            </p>
+          )}
+        </div>
+
+        {/* Pied de modale */}
+        <div
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <div className="flex items-center gap-3">
+            <span className="text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
+              {stats.words} mot{stats.words > 1 ? "s" : ""} • {stats.chars} car.
+            </span>
+            {target.existingBookmark && onDelete && (
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={deleting || saving}
+                className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors hover:bg-white/10 disabled:opacity-50"
+                style={{ color: "var(--accent)" }}
+              >
+                {deleting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>Supprimer</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className="hidden text-[11px] sm:inline"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Ctrl+Entrée
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 rounded-full border px-4 text-xs font-semibold transition-colors hover:bg-white/10"
+              style={{
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={saving || deleting}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full px-5 text-xs font-bold transition-transform active:scale-95 disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--inverse-bg)",
+                color: "var(--inverse-fg)",
+              }}
+            >
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              <span>Enregistrer</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

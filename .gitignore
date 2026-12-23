@@ -1,0 +1,24 @@
+# Node / Vite
+node_modules/
+dist/
+*.local
+
+# Rust / Tauri
+target/
+bible-core/target/
+src-tauri/target/
+
+# Données locales volumineuses (reconstruites via bible-seed ou téléchargées à la demande)
+data/*
+!data/verse_timestamps_nt_fr.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.mp3
+*.wav
+
+# Système / éditeurs
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
