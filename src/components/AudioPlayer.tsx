@@ -64,8 +64,6 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   bookName,
   chapter,
   currentVersionId,
-  currentVersionShort,
-  onSwitchToAudioVersion,
   verses,
   verseTimestamps,
   audio,
@@ -268,11 +266,19 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
   };
 
-  if (!visible) return null;
+  const isSupportedAudioVersion = currentVersionId === "ls1910";
+
+  useEffect(() => {
+    if (!isSupportedAudioVersion) {
+      audioRef.current?.pause();
+      setPlaying(false);
+    }
+  }, [isSupportedAudioVersion]);
+
+  if (!visible || !isSupportedAudioVersion) return null;
 
   const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const trackBg = `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, var(--border-subtle) ${pct}%, var(--border-subtle) 100%)`;
-  const isVersionMismatch = currentVersionId !== "ls1910";
 
   return (
     <>
@@ -418,30 +424,6 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             borderColor: "var(--border-subtle)",
           }}
         >
-
-      {/* Bandeau d'info discret si le texte affiché diffère de la version audio (LSG 1910) */}
-      {isVersionMismatch && (
-        <div
-          className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-3 py-1 text-[11px]"
-          style={{
-            backgroundColor: "var(--accent-soft)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-primary)",
-          }}
-        >
-          <span>
-            Audio lu en <strong>LSG 1910</strong> (texte affiché : <strong>{currentVersionShort}</strong>)
-          </span>
-          <button
-            type="button"
-            onClick={onSwitchToAudioVersion}
-            className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white transition-transform hover:opacity-90 active:scale-95"
-            style={{ backgroundColor: "var(--accent)" }}
-          >
-            Afficher LSG 1910
-          </button>
-        </div>
-      )}
 
       {/* 3-Zone Horizontal Layout exact bible.com (81px desktop) */}
       <div className="mx-auto flex max-w-[1160px] flex-col gap-1.5 px-4 py-2.5 sm:h-[81px] sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-8 sm:py-0">

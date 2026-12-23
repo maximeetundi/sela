@@ -76,7 +76,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   onAudioChanged,
   onClose,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [subview, setSubview] = useState<"main" | "about">("main");
   const [query, setQuery] = useState("");
   const [noteQuery, setNoteQuery] = useState("");
@@ -260,7 +260,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <h3 className="text-sm font-bold">À propos de ce livre</h3>
+              <h3 className="text-sm font-bold">{t("companion.aboutBook")}</h3>
             </div>
 
             <div
@@ -269,40 +269,49 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
             >
               <div className="text-base font-bold">{bookName}</div>
               <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                {bookInfo?.testament === "AT" ? "Ancien Testament" : "Nouveau Testament"} •{" "}
-                {chapterCount} chapitre{chapterCount > 1 ? "s" : ""}
+                {bookInfo?.testament === "AT"
+                  ? t("companion.oldTestament")
+                  : t("companion.newTestament")}{" "}
+                •{" "}
+                {chapterCount > 1
+                  ? t("companion.chaptersCount", { count: chapterCount })
+                  : t("companion.chapterSingle", { count: chapterCount })}
               </div>
 
-              <div
-                className="flex items-center justify-between rounded-lg px-3 py-2 text-xs"
-                style={{ backgroundColor: "var(--bg-secondary)" }}
-              >
-                <span className="flex items-center gap-1.5">
-                  <Headphones className="h-3.5 w-3.5" style={{ color: "var(--green)" }} />
-                  Audio hors-ligne (LSG)
-                </span>
-                <span className="font-bold">
-                  {bookInfo?.audio_downloaded ?? 0}/{bookInfo?.audio_total ?? chapterCount}
-                </span>
-              </div>
+              {versionId === "ls1910" && (
+                <>
+                  <div
+                    className="flex items-center justify-between rounded-lg px-3 py-2 text-xs"
+                    style={{ backgroundColor: "var(--bg-secondary)" }}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Headphones className="h-3.5 w-3.5" style={{ color: "var(--green)" }} />
+                      {t("companion.offlineAudioLsg")}
+                    </span>
+                    <span className="font-bold">
+                      {bookInfo?.audio_downloaded ?? 0}/{bookInfo?.audio_total ?? chapterCount}
+                    </span>
+                  </div>
 
-              <button
-                type="button"
-                disabled={downloadingBook}
-                onClick={handleDownloadBookAudio}
-                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-bold disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--inverse-bg)",
-                  color: "var(--inverse-fg)",
-                }}
-              >
-                {downloadingBook ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Download className="h-3.5 w-3.5" />
-                )}
-                <span>Télécharger {bookName}</span>
-              </button>
+                  <button
+                    type="button"
+                    disabled={downloadingBook}
+                    onClick={handleDownloadBookAudio}
+                    className="flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-bold disabled:opacity-50"
+                    style={{
+                      backgroundColor: "var(--inverse-bg)",
+                      color: "var(--inverse-fg)",
+                    }}
+                  >
+                    {downloadingBook ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span>{t("companion.downloadBook", { book: bookName })}</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -323,7 +332,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Trouver des versets contenant."
+                  placeholder={t("companion.searchVerses")}
                   className="w-full bg-transparent text-xs outline-none"
                   style={{ color: "var(--text-primary)" }}
                 />
@@ -336,7 +345,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 className="mb-2 text-[10px] font-bold uppercase tracking-wider"
                 style={{ color: "var(--text-muted)" }}
               >
-                Explications et plus encore
+                {t("companion.explanationsAndMore")}
               </div>
               <div className="space-y-0.5">
                 <button
@@ -347,7 +356,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <Sparkles className="h-4 w-4" />
-                    Étudier avec l&apos;IA
+                    {t("companion.studyWithAi")}
                   </span>
                   <ChevronRight className="h-4 w-4 opacity-70" />
                 </button>
@@ -358,7 +367,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <Info className="h-4 w-4" style={{ color: "var(--text-secondary)" }} />
-                    À propos de ce livre
+                    {t("companion.aboutBook")}
                   </span>
                   <ChevronRight className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
                 </button>
@@ -369,20 +378,20 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <MoreHorizontal className="h-4 w-4" style={{ color: "var(--text-secondary)" }} />
-                    Continuer à explorer
+                    {t("companion.continueExploring")}
                   </span>
                   <ChevronRight className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
                 </button>
               </div>
             </div>
 
-            {/* PASSAGES ASSOCIÉS (exactement comme la carte bible.com) */}
+            {/* PASSAGES ASSOCIÉS */}
             <div>
               <div
                 className="mb-2 text-[10px] font-bold uppercase tracking-wider"
                 style={{ color: "var(--text-muted)" }}
               >
-                Passages associés
+                {t("companion.relatedPassages")}
               </div>
 
               {loadingRefs ? (
@@ -391,7 +400,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 </div>
               ) : groupedRefs.length === 0 ? (
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  Aucune référence associée pour ce chapitre.
+                  {t("companion.noRefs")}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -401,7 +410,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                         className="mb-1.5 text-[11px] font-medium"
                         style={{ color: "var(--text-secondary)" }}
                       >
-                        Verset {fromVerse}
+                        {t("companion.verseN", { n: fromVerse })}
                       </div>
                       <div
                         className="rounded-lg border p-3"
@@ -452,7 +461,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   className="mb-2 text-[10px] font-bold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Populaires dans ce chapitre
+                  {t("companion.popularInChapter")}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {popularVerses.map((v) => (
@@ -488,7 +497,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Nouvelle note ({bookName} {chapter})</span>
+              <span>{t("companion.newNoteRef", { ref: `${bookName} ${chapter}` })}</span>
             </button>
 
             {bookmarks.length > 0 && (
@@ -505,7 +514,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                     type="text"
                     value={noteQuery}
                     onChange={(e) => setNoteQuery(e.target.value)}
-                    placeholder="Rechercher dans vos notes..."
+                    placeholder={t("companion.searchNotes")}
                     className="w-full bg-transparent text-xs outline-none"
                     style={{ color: "var(--text-primary)" }}
                   />
@@ -514,7 +523,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       type="button"
                       onClick={() => setNoteQuery("")}
                       style={{ color: "var(--text-muted)" }}
-                      aria-label="Effacer la recherche"
+                      aria-label={t("ai.close")}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -527,9 +536,9 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 >
                   {(
                     [
-                      ["all", "Tout"],
-                      ["notes", "Notes"],
-                      ["highlights", "Couleurs"],
+                      ["all", t("companion.all")],
+                      ["notes", t("companion.notes")],
+                      ["highlights", t("companion.colors")],
                     ] as const
                   ).map(([id, label]) => {
                     const active = noteFilter === id;
@@ -559,15 +568,15 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   style={{ color: "var(--text-muted)" }}
                 />
                 <p className="text-sm font-medium" style={{ color: "var(--text-secondary)" }}>
-                  Aucune note ou surlignage pour l&apos;instant.
+                  {t("companion.emptyNotesTitle")}
                 </p>
                 <p className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>
-                  Clique sur un verset pour le surligner ou rédiger une longue note (100 % locale).
+                  {t("companion.emptyNotesHint")}
                 </p>
               </div>
             ) : filteredBookmarks.length === 0 ? (
               <p className="py-8 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-                Aucun résultat pour ce filtre.
+                {t("companion.noFilterMatch")}
               </p>
             ) : (
               <>
@@ -577,13 +586,17 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       className="mb-2 text-[10px] font-bold uppercase tracking-wider"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      Dans {bookName} {chapter} ({currentChapterNotes.length})
+                      {t("companion.inChapterNotes", {
+                        ref: `${bookName} ${chapter}`,
+                        count: currentChapterNotes.length,
+                      })}
                     </div>
                     <div className="space-y-2">
                       {currentChapterNotes.map((bm) => (
                         <NoteCard
                           key={bm.id}
                           bm={bm}
+                          locale={lang}
                           onJump={() => onJumpVersion(bm.version_id, bm.book_nr, bm.chapter, bm.verse)}
                           onEdit={() => onEditBookmark(bm)}
                           onDelete={() => onDeleteBookmark(bm.id)}
@@ -599,13 +612,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                       className="mb-2 text-[10px] font-bold uppercase tracking-wider"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      Toutes vos notes ({otherNotes.length})
+                      {t("companion.allYourNotes", { count: otherNotes.length })}
                     </div>
                     <div className="space-y-2">
                       {otherNotes.map((bm) => (
                         <NoteCard
                           key={bm.id}
                           bm={bm}
+                          locale={lang}
                           onJump={() => onJumpVersion(bm.version_id, bm.book_nr, bm.chapter, bm.verse)}
                           onEdit={() => onEditBookmark(bm)}
                           onDelete={() => onDeleteBookmark(bm.id)}
@@ -642,18 +656,19 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   );
 };
 
-function formatShortDate(iso: string): string {
+function formatShortDate(iso: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  return d.toLocaleDateString(locale || "fr", { day: "numeric", month: "short" });
 }
 
 const NoteCard: React.FC<{
   bm: Bookmark;
+  locale: string;
   onJump: () => void;
   onEdit: () => void;
   onDelete: () => void;
-}> = ({ bm, onJump, onEdit, onDelete }) => (
+}> = ({ bm, locale, onJump, onEdit, onDelete }) => (
   <div
     className="rounded-xl border p-2.5 transition-colors hover:border-white/25"
     style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-canvas)" }}
@@ -726,7 +741,7 @@ const NoteCard: React.FC<{
       style={{ color: "var(--text-muted)" }}
     >
       <span className="uppercase">{bm.version_id}</span>
-      <span>{formatShortDate(bm.created_at)}</span>
+      <span>{formatShortDate(bm.created_at, locale)}</span>
     </div>
   </div>
 );

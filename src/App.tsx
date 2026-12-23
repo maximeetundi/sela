@@ -722,7 +722,7 @@ export default function App() {
       setFlashVerse(vNr ?? null);
       if (vNr) window.setTimeout(() => setFlashVerse(null), 2600);
       else window.scrollTo({ top: 0, behavior: "smooth" });
-      if (autoPlay) {
+      if (autoPlay && currentVersion === "ls1910") {
         userDisabledAutoScrollInAudioRef.current = false;
         setAudioVisible(true);
         setAudioMinimized(false);
@@ -732,7 +732,7 @@ export default function App() {
         }
       }
     },
-    [],
+    [currentVersion],
   );
 
   const handleJumpFromBookmark = useCallback(
@@ -1085,6 +1085,15 @@ export default function App() {
     }
     autoStartedByAudioRef.current = false;
   }, [audioPlaying]);
+
+  // Ferme automatiquement le lecteur audio FR si l'utilisateur passe sur une autre version/langue
+  useEffect(() => {
+    if (audioVisible && currentVersion !== "ls1910") {
+      setAudioVisible(false);
+      setAudioMinimized(false);
+      setAudioPlaying(false);
+    }
+  }, [currentVersion, audioVisible]);
 
   // Couple automatiquement le défilement à la lecture audio en mode "sync_audio"
   useEffect(() => {
