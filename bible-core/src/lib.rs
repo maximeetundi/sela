@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod audio;
 pub mod db;
 pub mod importer;
@@ -193,6 +194,106 @@ pub struct DownloadState {
     pub current_label: String,
     pub last_error: Option<String>,
     pub cancel_requested: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiChatMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiStudyRequest {
+    pub provider: String,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    pub model: String,
+    #[serde(default = "default_ai_temp")]
+    pub temperature: f32,
+    #[serde(default)]
+    pub mode: String,
+    pub reference: String,
+    #[serde(default)]
+    pub version_name: String,
+    pub passage_text: String,
+    #[serde(default)]
+    pub surrounding_context: String,
+    #[serde(default)]
+    pub user_question: String,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
+    pub custom_instructions: String,
+    #[serde(default)]
+    pub history: Vec<AiChatMessage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiConversationRecord {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub version_id: String,
+    #[serde(default)]
+    pub version_short: String,
+    #[serde(default)]
+    pub version_name: String,
+    #[serde(default)]
+    pub book_nr: u32,
+    #[serde(default)]
+    pub book_name: String,
+    #[serde(default)]
+    pub chapter: u32,
+    #[serde(default)]
+    pub verses_json: String,
+    #[serde(default)]
+    pub scope: String,
+    #[serde(default)]
+    pub passage_text: String,
+    #[serde(default)]
+    pub surrounding_context: String,
+    #[serde(default)]
+    pub chapter_full_text: String,
+    #[serde(default)]
+    pub chapter_verse_count: u32,
+    #[serde(default)]
+    pub messages_json: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+fn default_ai_temp() -> f32 {
+    0.4
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiStudyResponse {
+    pub content: String,
+    pub model: String,
+    pub provider: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiTestRequest {
+    pub provider: String,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    #[serde(default)]
+    pub model: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiTestResponse {
+    pub ok: bool,
+    pub message: String,
+    #[serde(default)]
+    pub models: Vec<String>,
 }
 
 pub type SharedDownloadState = Arc<Mutex<DownloadState>>;

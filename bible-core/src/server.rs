@@ -1,9 +1,13 @@
+use crate::ai::{run_ai_study, test_ai_connection};
 use crate::audio::{delete_book_audio, download_chapter, new_download_state, start_batch_download};
 use crate::db::Database;
 use crate::importer::{
     builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder, install_catalog_version,
 };
-use crate::{BookmarkInput, PreferencesMap, SharedDownloadState, VerseTimestampInput};
+use crate::{
+    AiConversationRecord, AiStudyRequest, AiTestRequest, BookmarkInput, PreferencesMap,
+    SharedDownloadState, VerseTimestampInput,
+};
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
@@ -413,6 +417,45 @@ async fn handle_import_timestamps(
     }
 }
 
+async fn handle_ai_study(Json(body): Json<AiStudyRequest>) -> Response {
+    match run_ai_study(&body).await {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => api_error(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+async fn handle_ai_test(Json(body): Json<AiTestRequest>) -> Response {
+    let res = test_ai_connection(&body).await;
+    Json(res).into_response()
+}
+
+async fn handle_list_ai_conversations(State(state): State<AppState>) -> Response {
+    match state.db.list_ai_conversations(100) {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn handle_save_ai_conversation(
+    State(state): State<AppState>,
+    Json(body): Json<AiConversationRecord>,
+) -> Response {
+    match state.db.save_ai_conversation(&body) {
+        Ok(saved) => Json(saved).into_response(),
+        Err(e) => api_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn handle_delete_ai_conversation(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.db.delete_ai_conversation(&id) {
+        Ok(deleted) => Json(json!({ "deleted": deleted })).into_response(),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 pub fn parse_byte_range(header_val: &str, total_len: u64) -> Option<(u64, u64)> {
     let spec = header_val.trim().strip_prefix("bytes=")?;
     let first = spec.split(',').next()?.trim();
@@ -477,6 +520,13 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
         .route("/api/audio/book/{book_nr}", delete(handle_delete_book_audio))
         .route("/api/audio/import-folder", post(handle_import_folder))
         .route("/api/audio/timestamps/import", post(handle_import_timestamps))
+        .route("/api/ai/study", post(handle_ai_study))
+        .route("/api/ai/test", post(handle_ai_test))
+        .route(
+            "/api/ai/conversations",
+            get(handle_list_ai_conversations).post(handle_save_ai_conversation),
+        )
+        .route("/api/ai/conversations/{id}", delete(handle_delete_ai_conversation))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
         .with_state(state)
         .layer(cors);

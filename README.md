@@ -1,4 +1,19 @@
-# Sela — Bible & Audio Locale (Desktop Multiplateforme, Rust + Tauri v2)
+<div align="center">
+  <img src="public/icon.png" alt="Logo Sela" width="128" />
+  <h1>Sela — Bible &amp; Audio Locale</h1>
+  <p><strong>Lecture biblique confortable, audio synchronisé, comparaison multi-versions et assistant d'étude IA — 100 % local, zéro compte requis.</strong></p>
+  <p>
+    <img src="https://img.shields.io/badge/Rust-bible--core-orange?style=flat-square&amp;logo=rust" alt="Rust" />
+    <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&amp;logo=tauri&amp;logoColor=white" alt="Tauri v2" />
+    <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&amp;logo=react&amp;logoColor=black" alt="React 19" />
+    <img src="https://img.shields.io/badge/SQLite-FTS5-003B57?style=flat-square&amp;logo=sqlite&amp;logoColor=white" alt="SQLite FTS5" />
+    <img src="https://img.shields.io/badge/100%25-Local-22c55e?style=flat-square" alt="100% Local" />
+    <img src="https://img.shields.io/badge/Textes-Domaine%20public-6366f1?style=flat-square" alt="Domaine public" />
+  </p>
+  <p>
+    <img src="docs/sela-social-preview.png" alt="Aperçu Sela — Bible &amp; Audio Locale" width="100%" />
+  </p>
+</div>
 
 Application de lecture biblique française inspirée du confort visuel de `bible.com/fr/bible/`, enrichie d'un **mode Clair / Sépia / Sombre**, de **références croisées**, de **notes personnelles et surlignages colorés**, d'une section **Explorer** (verset du jour, thèmes, parcours locaux), d'une **recherche instantanée hors-ligne (SQLite FTS5)**, d'un **mode lecture parallèle** et d'un **lecteur audio MP3 avec gestionnaire hors-ligne**.
 
@@ -18,6 +33,7 @@ Application de lecture biblique française inspirée du confort visuel de `bible
 - **Mode lecture parallèle illimité** (3 versions de la même langue par défaut, puis ajout/retrait libre d'autant de versions que souhaité avec défilement horizontal fluide sur mobile et desktop).
 - **Objectifs de lecture indépendants** (modèles rapides ou sélection libre parmi les 66 livres, version dédiée par objectif, reprise exacte même après un détour vers d'autres versets).
 - **Éditeur de notes d'étude complet** (modale spacieuse/plein écran, outils d'insertion, citation du verset, recherche et filtres dans l'onglet Notes).
+- **Assistant IA d'étude biblique (chat style ChatGPT, local & distant)** : interface conversationnelle complète avec **mémoire multi-tours**, **historique persistant dans SQLite** (barre latérale repliable, recherche, groupement par date, renommage et suppression), reprise rapide d'une discussion précédente, étude par verset(s) ou **chapitre entier** (`✨` dans la barre haute et en fin de chapitre), et enregistrement des réponses en notes. Compatible **Ollama**, **LM Studio / serveur local**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, **Mistral AI**, **Groq**, **OpenRouter** et tout serveur OpenAI personnalisé (clés et modèles configurables dans *Paramètres IA* et stockés uniquement en local).
 - **Synchronisation audio verset par verset** (hybride : horodatages exacts stockés dans SQLite `verse_timestamps` + estimation proportionnelle instantanée, bouton **`Écouter`** sur chaque verset, surlignage et défilement synchronisé en direct). Script autonome pour générer de nouveaux horodatages une seule fois : `scripts/align_audio_timestamps.py`.
 - **Audio Bible français complet (Louis Segond 1910) — 100 % optionnel (0 Mo embarqué par défaut)** : 1 189 chapitres MP3 référencés depuis [Internet Archive — french_audiobible](https://archive.org/details/french_audiobible) (Domaine Public Mark 1.0).
   - Écoute immédiate en streaming sans occuper le disque, ou téléchargement local **à la demande** (par chapitre, par livre, Nouveau Testament ou Bible complète) selon le stockage disponible.
@@ -82,3 +98,11 @@ cargo test
 - `Ctrl+K` / `⌘K` : ouvrir la recherche instantanée
 - `←` / `→` : chapitre précédent / suivant
 - `Espace` : lecture / pause audio (quand le lecteur est ouvert)
+
+---
+
+<div align="center">
+  <img src="public/favicon.png" alt="Sela" width="24" />
+  <br />
+  <sub><strong>Sela</strong> — Lecture biblique locale &amp; sereine. Image de prévisualisation GitHub : <code>docs/sela-social-preview.png</code> (1280×640).</sub>
+</div>

@@ -12,6 +12,7 @@ import {
   Link2,
   Loader2,
   Plus,
+  Sparkles,
   StickyNote,
   X,
 } from "lucide-react";
@@ -39,6 +40,8 @@ interface ReaderProps {
   onNavigate: (target: ChapterRef) => void;
   onOpenCrossRefs: (verse: number) => void;
   onOpenNoteEditor: (verses: number[]) => void;
+  onOpenAiStudy: (verses: number[]) => void;
+  onOpenAiStudyChapter: () => void;
   onPlayFromVerse: (verse: number) => void;
   onCompareVerses: (verses: number[]) => void;
   onSaveBookmark: (verseNum: number, note?: string, color?: HighlightColor) => Promise<void>;
@@ -110,6 +113,8 @@ export const Reader: React.FC<ReaderProps> = ({
   onNavigate,
   onOpenCrossRefs,
   onOpenNoteEditor,
+  onOpenAiStudy,
+  onOpenAiStudyChapter,
   onPlayFromVerse,
   onCompareVerses,
   onSaveBookmark,
@@ -807,6 +812,42 @@ export const Reader: React.FC<ReaderProps> = ({
               </div>
             )}
 
+            {/* Carte discrète d'étude IA du chapitre entier */}
+            <div
+              className="mt-6 flex flex-col items-center gap-3 rounded-2xl border p-4 text-center sm:flex-row sm:justify-between sm:text-left"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                  style={{ backgroundColor: "var(--blue-soft)", color: "var(--blue)" }}
+                >
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                    Étudier tout ce chapitre avec l&apos;IA
+                  </div>
+                  <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                    {chapter.book_name} {chapter.chapter} ({chapter.verses.length} versets) •
+                    Expliquer, contextualiser ou méditer
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenAiStudyChapter}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-bold text-white transition-transform hover:opacity-90 active:scale-95"
+                style={{ backgroundColor: "var(--blue)" }}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Étudier le chapitre</span>
+              </button>
+            </div>
+
             {/* Pied de chapitre sobre */}
             <footer
               className="mt-14 border-t pt-6 text-center text-[13px] space-y-1.5"
@@ -932,7 +973,7 @@ export const Reader: React.FC<ReaderProps> = ({
             })}
           </div>
 
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
             <button
               type="button"
               onClick={() => {
@@ -949,6 +990,23 @@ export const Reader: React.FC<ReaderProps> = ({
             >
               <Headphones className="h-4 w-4" />
               <span>Écouter</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const copy = [...selectedVerses];
+                setSelectedVerses([]);
+                onOpenAiStudy(copy);
+              }}
+              className="flex h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: "var(--blue-soft)",
+                color: "var(--blue)",
+              }}
+              title="Expliquer, contextualiser ou méditer avec l'IA"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>IA</span>
             </button>
             <button
               type="button"

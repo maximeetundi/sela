@@ -12,6 +12,7 @@ import {
   Home,
   PanelRight,
   Search,
+  Sparkles,
   Sun,
   Target,
   X,
@@ -37,6 +38,8 @@ interface SidebarProps {
   onOpenGoals: () => void;
   onOpenPlans: () => void;
   onOpenOffline: () => void;
+  onOpenAiStudy: () => void;
+  onOpenAiSettings: () => void;
   onOpenVersions: () => void;
   onOpenSearch: () => void;
   onOpenBooks: () => void;
@@ -71,6 +74,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenGoals,
   onOpenPlans,
   onOpenOffline,
+  onOpenAiStudy,
+  onOpenAiSettings,
   onOpenVersions,
   onOpenSearch,
   onOpenBooks,
@@ -335,6 +340,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={onOpenAiStudy}
+            className={`flex items-center rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed
+                ? "w-full flex-col justify-center gap-1 py-2 text-[10px]"
+                : "h-10 gap-3 px-3 text-[13px] font-medium"
+            }`}
+            style={{ color: "var(--blue)" }}
+            title="Assistant IA (expliquer, contextualiser, méditer)"
+          >
+            <Sparkles className="h-[18px] w-[18px] shrink-0" />
+            <span className="truncate">{collapsed ? "IA" : "Assistant IA"}</span>
+          </button>
         </div>
 
         {/* Sélecteur langue/version en bas */}
@@ -562,6 +582,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   >
                     <ChevronsDown className="h-[18px] w-[18px] shrink-0" />
                     <span>Défilement automatique</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => run(onOpenAiStudy)}
+                    className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                    style={{ color: "var(--blue)" }}
+                  >
+                    <Sparkles className="h-[18px] w-[18px] shrink-0" />
+                    <span>Assistant IA</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => run(onOpenAiSettings)}
+                    className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                    style={{ color: "var(--text-nav)" }}
+                  >
+                    <Sparkles className="h-[18px] w-[18px] shrink-0 opacity-70" />
+                    <span>Paramètres IA</span>
                   </button>
                 </div>
               </div>

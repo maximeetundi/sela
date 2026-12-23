@@ -1,3 +1,4 @@
+use bible_core::ai::{run_ai_study, test_ai_connection};
 use bible_core::audio::{download_chapter, new_download_state, start_batch_download};
 use bible_core::db::Database;
 use bible_core::importer::{
@@ -5,7 +6,8 @@ use bible_core::importer::{
 };
 use bible_core::server::spawn_audio_server;
 use bible_core::{
-    resolve_data_dir, AudioStatsResponse, BookInfo, Bookmark, BookmarkInput, CatalogVersion,
+    resolve_data_dir, AiConversationRecord, AiStudyRequest, AiStudyResponse, AiTestRequest,
+    AiTestResponse, AudioStatsResponse, BookInfo, Bookmark, BookmarkInput, CatalogVersion,
     ChapterResponse, CrossReferenceItem, DownloadState, PreferencesMap, SearchResult,
     SharedDownloadState, VerseLookupItem, VerseTimestampInput, VersionInfo,
 };
@@ -274,6 +276,45 @@ fn import_verse_timestamps(
     Ok(ImportedResult { imported })
 }
 
+#[tauri::command]
+async fn ai_study(request: AiStudyRequest) -> Result<AiStudyResponse, String> {
+    run_ai_study(&request).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn ai_test_connection(request: AiTestRequest) -> Result<AiTestResponse, String> {
+    Ok(test_ai_connection(&request).await)
+}
+
+#[tauri::command]
+fn list_ai_conversations(
+    state: State<'_, DesktopState>,
+) -> Result<Vec<AiConversationRecord>, String> {
+    state
+        .db
+        .list_ai_conversations(100)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_ai_conversation(
+    state: State<'_, DesktopState>,
+    conversation: AiConversationRecord,
+) -> Result<AiConversationRecord, String> {
+    state
+        .db
+        .save_ai_conversation(&conversation)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_ai_conversation(state: State<'_, DesktopState>, id: String) -> Result<bool, String> {
+    state
+        .db
+        .delete_ai_conversation(&id)
+        .map_err(|e| e.to_string())
+}
+
 fn ensure_bundled_db_copied(app: &tauri::App, target_dir: &std::path::Path) {
     let target_db = target_dir.join("bible.sqlite");
     if target_db.exists() {
@@ -337,6 +378,11 @@ pub fn run() {
             delete_book_audio,
             import_audio_folder,
             import_verse_timestamps,
+            ai_study,
+            ai_test_connection,
+            list_ai_conversations,
+            save_ai_conversation,
+            delete_ai_conversation,
         ])
         .run(tauri::generate_context!())
         .expect("Erreur au lancement de Bible Locale");

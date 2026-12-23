@@ -17,6 +17,7 @@ import {
   PanelRight,
   Plus,
   Search,
+  Sparkles,
   Sun,
   X,
 } from "lucide-react";
@@ -48,6 +49,8 @@ interface TopBarProps {
   onOpenAutoScrollSettings: () => void;
   onToggleCompanion: () => void;
   onToggleParallel: () => void;
+  onOpenAiStudyChapter: () => void;
+  onOpenAiSettings: () => void;
   onUpdateSettings: (patch: Partial<ReaderSettings>) => void;
 }
 
@@ -76,6 +79,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenAutoScrollSettings,
   onToggleCompanion,
   onToggleParallel,
+  onOpenAiStudyChapter,
+  onOpenAiSettings,
   onUpdateSettings,
 }) => {
   const [comboOpen, setComboOpen] = useState(false);
@@ -772,6 +777,20 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             type="button"
+            onClick={onOpenAiStudyChapter}
+            className="flex h-8 w-8 items-center justify-center rounded-full border transition-colors hover:bg-white/10"
+            style={{
+              borderColor: "var(--border-control)",
+              color: "var(--blue)",
+            }}
+            title="Étudier ce chapitre entier avec l'IA"
+            aria-label="Étudier ce chapitre entier avec l'IA"
+          >
+            <Sparkles className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleAudio}
             className="flex h-8 w-8 items-center justify-center rounded-full border transition-colors"
             style={{
@@ -885,6 +904,30 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 {moreView === "menu" && (
                   <div className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenAiStudyChapter();
+                        setMoreOpen(false);
+                      }}
+                      className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-white/10"
+                      style={{ color: "var(--blue)" }}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>Étudier ce chapitre entier</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenAiSettings();
+                        setMoreOpen(false);
+                      }}
+                      className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-white/10"
+                      style={{ color: "var(--blue)" }}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>Paramètres IA &amp; modèles</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -1036,6 +1079,19 @@ export const TopBar: React.FC<TopBarProps> = ({
             title="Lecteur audio"
           >
             <Headphones className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAiStudyChapter}
+            className="flex h-8 w-8 items-center justify-center rounded-full border transition-colors hover:bg-white/10"
+            style={{
+              borderColor: "var(--border-control)",
+              color: "var(--blue)",
+            }}
+            aria-label="Étudier ce chapitre avec l'IA"
+            title="Étudier ce chapitre entier avec l'IA"
+          >
+            <Sparkles className="h-4 w-4" />
           </button>
           <button
             type="button"

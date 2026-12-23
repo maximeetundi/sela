@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { AiSettingsModal } from "./components/AiSettingsModal";
+import { AiStudyModal, AiStudyTarget } from "./components/AiStudyModal";
 import { AudioPlayer } from "./components/AudioPlayer";
 import { AutoScrollMiniPill, AutoScrollPopover } from "./components/AutoScrollPopover";
 import { BookChapterModal } from "./components/BookChapterModal";
@@ -16,6 +18,7 @@ import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { VersionsModal } from "./components/VersionsModal";
 import { useAutoScroll } from "./hooks/useAutoScroll";
+import { AiConfig, DEFAULT_AI_CONFIG, parseAiConfig } from "./lib/ai";
 import { api } from "./lib/api";
 import {
   createReadingGoal,
@@ -149,6 +152,9 @@ export default function App() {
   const [offlineOpen, setOfflineOpen] = useState(false);
   const [crossRefsVerse, setCrossRefsVerse] = useState<number | null>(null);
   const [noteEditorTarget, setNoteEditorTarget] = useState<NoteEditorTarget | null>(null);
+  const [aiConfig, setAiConfig] = useState<AiConfig>(DEFAULT_AI_CONFIG);
+  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [aiStudyTarget, setAiStudyTarget] = useState<AiStudyTarget | null>(null);
   const [compareState, setCompareState] = useState<{
     verses: number[];
     items: { versionShort: string; lang: string; text: string }[];
@@ -253,6 +259,7 @@ export default function App() {
         setRecents(parseJson<RecentChapter[]>(prefs.recentChapters, []));
         setReadingGoals(parseJson<ReadingGoal[]>(prefs.readingGoals, []));
         setActiveGoalId(prefs.activeReadingGoalId || null);
+        setAiConfig(parseAiConfig(prefs.aiConfig));
         if (prefs.sidebarCollapsed === "true") setSidebarCollapsed(true);
 
         const initialVersion =
@@ -381,6 +388,8 @@ export default function App() {
         searchOpen ||
         offlineOpen ||
         goalsModalOpen ||
+        aiSettingsOpen ||
+        aiStudyTarget !== null ||
         noteEditorTarget !== null
       )
         return;
@@ -806,6 +815,111 @@ export default function App() {
     [refreshBookmarks],
   );
 
+  const handleSaveAiConfig = useCallback((next: AiConfig) => {
+    setAiConfig(next);
+    api.savePreferences({ aiConfig: JSON.stringify(next) }).catch(() => {});
+  }, []);
+
+  const openAiStudyForVerses = useCallback(
+    (verseNums: number[]) => {
+      if (!chapter || verseNums.length === 0) return;
+      const sorted = [...verseNums].sort((a, b) => a - b);
+      const passageText = sorted
+        .map((vn) => chapter.verses.find((v) => v.verse === vn)?.text)
+        .filter(Boolean)
+        .join(" ");
+      const chapterFullText = chapter.verses
+        .map((v) => `${v.verse}. ${v.text}`)
+        .join(" ")
+        .slice(0, 24000);
+      const minV = sorted[0];
+      const maxV = sorted[sorted.length - 1];
+      const surroundingContext = chapter.verses
+        .filter((v) => (v.verse >= minV - 2 && v.verse < minV) || (v.verse > maxV && v.verse <= maxV + 2))
+        .map((v) => `${v.verse}. ${v.text}`)
+        .join(" ");
+      setAiStudyTarget({
+        versionId: chapter.version_id,
+        versionShort: chapter.version_short_name,
+        versionName: chapter.version_name,
+        bookNr: chapter.book_nr,
+        bookName: chapter.book_name,
+        chapter: chapter.chapter,
+        verses: sorted,
+        passageText,
+        surroundingContext,
+        chapterFullText,
+        chapterVerseCount: chapter.verses.length,
+      });
+    },
+    [chapter],
+  );
+
+  const openAiStudyForChapter = useCallback(() => {
+    if (!chapter) return;
+    const passageText = chapter.verses
+      .map((v) => `${v.verse}. ${v.text}`)
+      .join(" ")
+      .slice(0, 24000);
+    setAiStudyTarget({
+      versionId: chapter.version_id,
+      versionShort: chapter.version_short_name,
+      versionName: chapter.version_name,
+      bookNr: chapter.book_nr,
+      bookName: chapter.book_name,
+      chapter: chapter.chapter,
+      verses: [],
+      passageText,
+      surroundingContext: "",
+      chapterFullText: passageText,
+      chapterVerseCount: chapter.verses.length,
+    });
+  }, [chapter]);
+
+  const handleSaveAiAsNote = useCallback(
+    (target: AiStudyTarget, aiText: string) => {
+      const targetVerse = target.verses.length > 0 ? target.verses[0] : 1;
+      const existing = bookmarks.find(
+        (b) =>
+          b.version_id === target.versionId &&
+          b.book_nr === target.bookNr &&
+          b.chapter === target.chapter &&
+          b.verse === targetVerse,
+      );
+      const header = `### Étude IA — ${target.bookName} ${target.chapter}${
+        target.verses.length > 0 ? `:${target.verses.join(",")}` : " (chapitre entier)"
+      }\n`;
+      const mergedNote = existing?.note?.trim()
+        ? `${existing.note.trim()}\n\n${header}${aiText}`
+        : `${header}${aiText}`;
+      setAiStudyTarget(null);
+      setNoteEditorTarget({
+        versionId: target.versionId,
+        versionShort: target.versionShort,
+        bookNr: target.bookNr,
+        bookName: target.bookName,
+        chapter: target.chapter,
+        verses: target.verses.length > 0 ? target.verses : [1],
+        verseText: target.passageText.slice(0, 500),
+        existingBookmark: existing
+          ? { ...existing, note: mergedNote }
+          : {
+              id: 0,
+              version_id: target.versionId,
+              book_nr: target.bookNr,
+              book_name: target.bookName,
+              chapter: target.chapter,
+              verse: targetVerse,
+              verse_text: target.passageText.slice(0, 500),
+              note: mergedNote,
+              color: "",
+              created_at: new Date().toISOString(),
+            },
+      });
+    },
+    [bookmarks],
+  );
+
   const handleDeleteFromNoteModal = useCallback(
     async (bookmarkId: number) => {
       await handleDeleteBookmark(bookmarkId);
@@ -1147,6 +1261,8 @@ export default function App() {
         onOpenGoals={() => setGoalsModalOpen(true)}
         onOpenPlans={() => setExploreOpen(true)}
         onOpenOffline={() => setOfflineOpen(true)}
+        onOpenAiStudy={openAiStudyForChapter}
+        onOpenAiSettings={() => setAiSettingsOpen(true)}
         onOpenVersions={openVersionsModalSelect}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenBooks={() => setBookModalOpen(true)}
@@ -1189,6 +1305,8 @@ export default function App() {
           onOpenAutoScrollSettings={() => setAutoScrollPopoverOpen((o) => !o)}
           onToggleCompanion={() => setCompanionOpen((o) => !o)}
           onToggleParallel={handleToggleParallel}
+          onOpenAiStudyChapter={openAiStudyForChapter}
+          onOpenAiSettings={() => setAiSettingsOpen(true)}
           onUpdateSettings={updateSettings}
         />
 
@@ -1246,6 +1364,8 @@ export default function App() {
             onNavigate={navigateToRef}
             onOpenCrossRefs={(v) => setCrossRefsVerse(v)}
             onOpenNoteEditor={openNoteEditorForVerses}
+            onOpenAiStudy={openAiStudyForVerses}
+            onOpenAiStudyChapter={openAiStudyForChapter}
             onPlayFromVerse={handlePlayFromVerse}
             onCompareVerses={handleCompareVerses}
             onSaveBookmark={handleSaveBookmark}
@@ -1278,6 +1398,7 @@ export default function App() {
             onCreateNote={() => openNoteEditorForVerses([1])}
             onOpenSearch={() => setSearchOpen(true)}
             onOpenExploreModal={() => setExploreOpen(true)}
+            onOpenAiStudyChapter={openAiStudyForChapter}
             onOpenOffline={() => setOfflineOpen(true)}
             onAudioChanged={handleAudioChanged}
             onClose={() => setCompanionOpen(false)}
@@ -1439,6 +1560,25 @@ export default function App() {
         onSave={handleSaveNoteFromModal}
         onDelete={handleDeleteFromNoteModal}
         onClose={() => setNoteEditorTarget(null)}
+      />
+
+      <AiStudyModal
+        target={aiStudyTarget}
+        aiConfig={aiConfig}
+        onOpenSettings={() => setAiSettingsOpen(true)}
+        onSaveAsNote={handleSaveAiAsNote}
+        onJumpToPassage={(b, c, v) => {
+          setAiStudyTarget(null);
+          handleJumpVerse(b, c, v, false);
+        }}
+        onClose={() => setAiStudyTarget(null)}
+      />
+
+      <AiSettingsModal
+        open={aiSettingsOpen}
+        config={aiConfig}
+        onSaveConfig={handleSaveAiConfig}
+        onClose={() => setAiSettingsOpen(false)}
       />
 
       {/* Modale Comparer multi-versions d'un verset */}

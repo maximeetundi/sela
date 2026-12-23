@@ -1,4 +1,11 @@
 import {
+  AiConversationRecord,
+  AiStudyPayload,
+  AiStudyResult,
+  AiTestPayload,
+  AiTestResult,
+} from "./ai";
+import {
   AudioStatsResponse,
   BookInfo,
   Bookmark,
@@ -265,6 +272,47 @@ export const api = {
       : httpJson("/api/audio/import-folder", {
           method: "POST",
           body: JSON.stringify({ folder_path: folderPath }),
+        });
+  },
+
+  aiStudy(payload: AiStudyPayload): Promise<AiStudyResult> {
+    return isTauriRuntime()
+      ? tauriInvoke("ai_study", { request: payload })
+      : httpJson("/api/ai/study", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+  },
+
+  aiTestConnection(payload: AiTestPayload): Promise<AiTestResult> {
+    return isTauriRuntime()
+      ? tauriInvoke("ai_test_connection", { request: payload })
+      : httpJson("/api/ai/test", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+  },
+
+  listAiConversations(): Promise<AiConversationRecord[]> {
+    return isTauriRuntime()
+      ? tauriInvoke("list_ai_conversations")
+      : httpJson("/api/ai/conversations");
+  },
+
+  saveAiConversation(conversation: AiConversationRecord): Promise<AiConversationRecord> {
+    return isTauriRuntime()
+      ? tauriInvoke("save_ai_conversation", { conversation })
+      : httpJson("/api/ai/conversations", {
+          method: "POST",
+          body: JSON.stringify(conversation),
+        });
+  },
+
+  deleteAiConversation(id: string): Promise<{ deleted: boolean }> {
+    return isTauriRuntime()
+      ? tauriInvoke<boolean>("delete_ai_conversation", { id }).then((deleted) => ({ deleted }))
+      : httpJson(`/api/ai/conversations/${encodeURIComponent(id)}`, {
+          method: "DELETE",
         });
   },
 };

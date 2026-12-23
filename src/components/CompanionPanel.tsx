@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Sparkles,
   StickyNote,
   Trash2,
   X,
@@ -36,6 +37,7 @@ interface CompanionPanelProps {
   onCreateNote: () => void;
   onOpenSearch: (initialQuery?: string) => void;
   onOpenExploreModal: () => void;
+  onOpenAiStudyChapter: () => void;
   onOpenOffline: () => void;
   onAudioChanged: () => void;
   onClose: () => void;
@@ -68,6 +70,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   onCreateNote,
   onOpenSearch,
   onOpenExploreModal,
+  onOpenAiStudyChapter,
   onOpenOffline,
   onAudioChanged,
   onClose,
@@ -334,6 +337,18 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 Explications et plus encore
               </div>
               <div className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={onOpenAiStudyChapter}
+                  className="flex h-10 w-full items-center justify-between rounded-lg px-2 text-left text-[13px] font-semibold hover:bg-white/10"
+                  style={{ color: "var(--blue)" }}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Sparkles className="h-4 w-4" />
+                    Étudier avec l&apos;IA
+                  </span>
+                  <ChevronRight className="h-4 w-4 opacity-70" />
+                </button>
                 <button
                   type="button"
                   onClick={() => setSubview("about")}

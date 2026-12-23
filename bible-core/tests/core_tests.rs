@@ -393,3 +393,148 @@ fn test_verse_timestamps_upsert_and_chapter_response() {
     assert_eq!(ch.verse_timestamps[1].verse, 2);
     assert_eq!(ch.verse_timestamps[1].start_ms, 8_500);
 }
+
+#[test]
+fn test_ai_prompt_builder_and_provider_defaults() {
+    use bible_core::ai::{build_prompts, default_base_url, provider_requires_api_key};
+    use bible_core::AiStudyRequest;
+
+    assert_eq!(default_base_url("ollama"), "http://127.0.0.1:11434");
+    assert_eq!(default_base_url("lmstudio"), "http://127.0.0.1:1234/v1");
+    assert!(default_base_url("gemini").contains("googleapis.com"));
+    assert!(default_base_url("openai").contains("openai.com"));
+    assert!(default_base_url("anthropic").contains("anthropic.com"));
+    assert!(!provider_requires_api_key("ollama"));
+    assert!(!provider_requires_api_key("lmstudio"));
+    assert!(provider_requires_api_key("openai"));
+    assert!(provider_requires_api_key("gemini"));
+
+    for mode in ["explain", "context", "meditate", "custom"] {
+        let req = AiStudyRequest {
+            provider: "ollama".to_string(),
+            base_url: String::new(),
+            api_key: String::new(),
+            model: "llama3.2".to_string(),
+            temperature: 0.4,
+            mode: mode.to_string(),
+            reference: "Jean 3:16".to_string(),
+            version_name: "Louis Segond 1910".to_string(),
+            passage_text: "Car Dieu a tant aimé le monde...".to_string(),
+            surrounding_context: "Jean 3:15".to_string(),
+            user_question: "Que signifie croire ?".to_string(),
+            language: "français".to_string(),
+            custom_instructions: "Sois concis.".to_string(),
+            history: Vec::new(),
+        };
+        let (sys, usr) = build_prompts(&req);
+        assert!(sys.contains("français"));
+        assert!(sys.contains("Sois concis."));
+        assert!(usr.contains("Jean 3:16"));
+        assert!(usr.contains("Que signifie croire ?"));
+    }
+}
+
+#[test]
+fn test_ai_multiturn_and_conversations_crud() {
+    use bible_core::ai::{build_chat_messages, normalize_strict_turns};
+    use bible_core::{AiChatMessage, AiConversationRecord, AiStudyRequest};
+
+    let req = AiStudyRequest {
+        provider: "ollama".to_string(),
+        base_url: String::new(),
+        api_key: String::new(),
+        model: "llama3.2".to_string(),
+        temperature: 0.4,
+        mode: "custom".to_string(),
+        reference: "Jean 1:1-4".to_string(),
+        version_name: "Louis Segond 1910".to_string(),
+        passage_text: "Au commencement était la Parole...".to_string(),
+        surrounding_context: String::new(),
+        user_question: "Peux-tu approfondir la lumière ?".to_string(),
+        language: "français".to_string(),
+        custom_instructions: String::new(),
+        history: vec![
+            AiChatMessage {
+                role: "user".to_string(),
+                content: "Explique Jean 1:1".to_string(),
+            },
+            AiChatMessage {
+                role: "assistant".to_string(),
+                content: "La Parole désigne le Logos éternel.".to_string(),
+            },
+        ],
+    };
+
+    let (sys, turns) = build_chat_messages(&req);
+    assert!(sys.contains("Jean 1:1-4"));
+    assert!(sys.contains("Au commencement était la Parole..."));
+    assert_eq!(turns.len(), 3);
+    assert_eq!(turns[0].role, "user");
+    assert_eq!(turns[1].role, "assistant");
+    assert_eq!(turns[2].role, "user");
+    assert_eq!(turns[2].content, "Peux-tu approfondir la lumière ?");
+
+    let strict = normalize_strict_turns(&[
+        AiChatMessage {
+            role: "assistant".to_string(),
+            content: "ignored leading".to_string(),
+        },
+        AiChatMessage {
+            role: "user".to_string(),
+            content: "Part 1".to_string(),
+        },
+        AiChatMessage {
+            role: "user".to_string(),
+            content: "Part 2".to_string(),
+        },
+        AiChatMessage {
+            role: "assistant".to_string(),
+            content: "Answer".to_string(),
+        },
+    ]);
+    assert_eq!(strict.len(), 2);
+    assert_eq!(strict[0].content, "Part 1\n\nPart 2");
+
+    let tmp = TempDir::new().unwrap();
+    let db = seed_sample_db(&tmp);
+    assert!(db.list_ai_conversations(50).unwrap().is_empty());
+
+    let saved = db
+        .save_ai_conversation(&AiConversationRecord {
+            id: "conv-1".to_string(),
+            title: "Jean 1 — Parole".to_string(),
+            version_id: "ls1910".to_string(),
+            version_short: "LSG 1910".to_string(),
+            version_name: "Louis Segond 1910".to_string(),
+            book_nr: 43,
+            book_name: "Jean".to_string(),
+            chapter: 1,
+            verses_json: "[1,4]".to_string(),
+            scope: "verses".to_string(),
+            passage_text: "Au commencement...".to_string(),
+            surrounding_context: String::new(),
+            chapter_full_text: String::new(),
+            chapter_verse_count: 2,
+            messages_json: r#"[{"id":"m1","role":"user","content":"Bonjour"}]"#.to_string(),
+            created_at: String::new(),
+            updated_at: String::new(),
+        })
+        .unwrap();
+    assert!(!saved.created_at.is_empty());
+    assert!(!saved.updated_at.is_empty());
+
+    let list = db.list_ai_conversations(50).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].title, "Jean 1 — Parole");
+
+    // Upsert update
+    let mut updated_input = saved.clone();
+    updated_input.title = "Jean 1 — Renommé".to_string();
+    let updated = db.save_ai_conversation(&updated_input).unwrap();
+    assert_eq!(updated.created_at, saved.created_at);
+    assert_eq!(db.list_ai_conversations(50).unwrap()[0].title, "Jean 1 — Renommé");
+
+    assert!(db.delete_ai_conversation("conv-1").unwrap());
+    assert!(!db.delete_ai_conversation("conv-1").unwrap());
+    assert!(db.list_ai_conversations(50).unwrap().is_empty());
+}

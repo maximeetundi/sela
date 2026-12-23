@@ -1,7 +1,7 @@
 use crate::{
-    AudioInfo, AudioStatsResponse, BookAudioStats, BookInfo, Bookmark, BookmarkInput, ChapterRef,
-    ChapterResponse, CrossReferenceItem, PreferencesMap, SearchResult, VerseItem, VerseLookupItem,
-    VerseTimestamp, VerseTimestampInput, VersionInfo,
+    AiConversationRecord, AudioInfo, AudioStatsResponse, BookAudioStats, BookInfo, Bookmark,
+    BookmarkInput, ChapterRef, ChapterResponse, CrossReferenceItem, PreferencesMap, SearchResult,
+    VerseItem, VerseLookupItem, VerseTimestamp, VerseTimestampInput, VersionInfo,
 };
 use anyhow::{anyhow, Context, Result};
 use chrono::Utc;
@@ -136,6 +136,29 @@ impl Database {
                 end_ms INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (book_nr, chapter, verse)
             );
+
+            CREATE TABLE IF NOT EXISTS ai_conversations (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                version_id TEXT NOT NULL DEFAULT '',
+                version_short TEXT NOT NULL DEFAULT '',
+                version_name TEXT NOT NULL DEFAULT '',
+                book_nr INTEGER NOT NULL DEFAULT 0,
+                book_name TEXT NOT NULL DEFAULT '',
+                chapter INTEGER NOT NULL DEFAULT 0,
+                verses_json TEXT NOT NULL DEFAULT '[]',
+                scope TEXT NOT NULL DEFAULT 'chapter',
+                passage_text TEXT NOT NULL DEFAULT '',
+                surrounding_context TEXT NOT NULL DEFAULT '',
+                chapter_full_text TEXT NOT NULL DEFAULT '',
+                chapter_verse_count INTEGER NOT NULL DEFAULT 0,
+                messages_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_ai_conversations_updated
+                ON ai_conversations (updated_at DESC);
             "#,
         )?;
         // Migration idempotente : ajoute `color` sur une base existante si absente
@@ -1047,5 +1070,146 @@ impl Database {
             )
             .optional()?;
         Ok(name.unwrap_or_else(|| format!("Livre {}", book_nr)))
+    }
+
+    pub fn list_ai_conversations(&self, limit: u32) -> Result<Vec<AiConversationRecord>> {
+        let conn = self.conn()?;
+        let clamped = limit.clamp(1, 200) as i64;
+        let mut stmt = conn.prepare(
+            "SELECT id, title, version_id, version_short, version_name, book_nr, book_name,
+                    chapter, verses_json, scope, passage_text, surrounding_context,
+                    chapter_full_text, chapter_verse_count, messages_json, created_at, updated_at
+             FROM ai_conversations
+             ORDER BY updated_at DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([clamped], |r| {
+            Ok(AiConversationRecord {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                version_id: r.get(2)?,
+                version_short: r.get(3)?,
+                version_name: r.get(4)?,
+                book_nr: r.get(5)?,
+                book_name: r.get(6)?,
+                chapter: r.get(7)?,
+                verses_json: r.get(8)?,
+                scope: r.get(9)?,
+                passage_text: r.get(10)?,
+                surrounding_context: r.get(11)?,
+                chapter_full_text: r.get(12)?,
+                chapter_verse_count: r.get(13)?,
+                messages_json: r.get(14)?,
+                created_at: r.get(15)?,
+                updated_at: r.get(16)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn save_ai_conversation(&self, conv: &AiConversationRecord) -> Result<AiConversationRecord> {
+        let id = conv.id.trim();
+        if id.is_empty() {
+            return Err(anyhow!("Identifiant de conversation requis."));
+        }
+        let now = Utc::now().to_rfc3339();
+        let created_at = if conv.created_at.trim().is_empty() {
+            now.clone()
+        } else {
+            conv.created_at.trim().to_string()
+        };
+        let saved = AiConversationRecord {
+            id: id.to_string(),
+            title: if conv.title.trim().is_empty() {
+                "Nouvelle conversation".to_string()
+            } else {
+                conv.title.trim().to_string()
+            },
+            version_id: conv.version_id.clone(),
+            version_short: conv.version_short.clone(),
+            version_name: conv.version_name.clone(),
+            book_nr: conv.book_nr,
+            book_name: conv.book_name.clone(),
+            chapter: conv.chapter,
+            verses_json: if conv.verses_json.trim().is_empty() {
+                "[]".to_string()
+            } else {
+                conv.verses_json.clone()
+            },
+            scope: if conv.scope.trim().is_empty() {
+                "chapter".to_string()
+            } else {
+                conv.scope.clone()
+            },
+            passage_text: conv.passage_text.clone(),
+            surrounding_context: conv.surrounding_context.clone(),
+            chapter_full_text: conv.chapter_full_text.clone(),
+            chapter_verse_count: conv.chapter_verse_count,
+            messages_json: if conv.messages_json.trim().is_empty() {
+                "[]".to_string()
+            } else {
+                conv.messages_json.clone()
+            },
+            created_at,
+            updated_at: now,
+        };
+        let conn = self.conn()?;
+        conn.execute(
+            "INSERT INTO ai_conversations (
+                id, title, version_id, version_short, version_name, book_nr, book_name,
+                chapter, verses_json, scope, passage_text, surrounding_context,
+                chapter_full_text, chapter_verse_count, messages_json, created_at, updated_at
+             ) VALUES (
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7,
+                ?8, ?9, ?10, ?11, ?12,
+                ?13, ?14, ?15, ?16, ?17
+             )
+             ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                version_id = excluded.version_id,
+                version_short = excluded.version_short,
+                version_name = excluded.version_name,
+                book_nr = excluded.book_nr,
+                book_name = excluded.book_name,
+                chapter = excluded.chapter,
+                verses_json = excluded.verses_json,
+                scope = excluded.scope,
+                passage_text = excluded.passage_text,
+                surrounding_context = excluded.surrounding_context,
+                chapter_full_text = excluded.chapter_full_text,
+                chapter_verse_count = excluded.chapter_verse_count,
+                messages_json = excluded.messages_json,
+                updated_at = excluded.updated_at",
+            params![
+                saved.id,
+                saved.title,
+                saved.version_id,
+                saved.version_short,
+                saved.version_name,
+                saved.book_nr,
+                saved.book_name,
+                saved.chapter,
+                saved.verses_json,
+                saved.scope,
+                saved.passage_text,
+                saved.surrounding_context,
+                saved.chapter_full_text,
+                saved.chapter_verse_count,
+                saved.messages_json,
+                saved.created_at,
+                saved.updated_at,
+            ],
+        )?;
+        Ok(saved)
+    }
+
+    pub fn delete_ai_conversation(&self, id: &str) -> Result<bool> {
+        let conn = self.conn()?;
+        let rows = conn.execute("DELETE FROM ai_conversations WHERE id = ?1", [id])?;
+        Ok(rows > 0)
     }
 }
