@@ -40,6 +40,7 @@ interface SidebarProps {
   onOpenOffline: () => void;
   onOpenAiStudy: () => void;
   onOpenAiSettings: () => void;
+  activeSection?: "bible" | "ai";
   onOpenVersions: () => void;
   onOpenSearch: () => void;
   onOpenBooks: () => void;
@@ -76,6 +77,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenOffline,
   onOpenAiStudy,
   onOpenAiSettings,
+  activeSection = "bible",
   onOpenVersions,
   onOpenSearch,
   onOpenBooks,
@@ -182,13 +184,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={onFocusBible}
             className={`flex items-center rounded-xl transition-colors ${
+              activeSection === "bible" ? "font-semibold" : "font-medium hover:bg-white/10"
+            } ${
               collapsed
                 ? "flex-col justify-center gap-1 py-2 text-[10px]"
-                : "h-10 gap-3 px-3 text-[13px] font-semibold"
+                : "h-10 gap-3 px-3 text-[13px]"
             }`}
             style={{
-              backgroundColor: "var(--nav-active-bg)",
-              color: "var(--text-primary)",
+              backgroundColor: activeSection === "bible" ? "var(--nav-active-bg)" : "transparent",
+              color: activeSection === "bible" ? "var(--text-primary)" : "var(--text-nav)",
             }}
           >
             <BookOpen className="h-[18px] w-[18px] shrink-0" />
@@ -344,13 +348,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onOpenAiStudy}
-            className={`flex items-center rounded-xl transition-colors hover:bg-white/10 ${
+            className={`flex items-center rounded-xl transition-colors ${
+              activeSection === "ai" ? "font-semibold" : "font-medium hover:bg-white/10"
+            } ${
               collapsed
                 ? "w-full flex-col justify-center gap-1 py-2 text-[10px]"
-                : "h-10 gap-3 px-3 text-[13px] font-medium"
+                : "h-10 gap-3 px-3 text-[13px]"
             }`}
-            style={{ color: "var(--blue)" }}
-            title="Assistant IA (expliquer, contextualiser, méditer)"
+            style={{
+              backgroundColor: activeSection === "ai" ? "var(--nav-active-bg)" : "transparent",
+              color: "var(--blue)",
+            }}
+            title="Assistant IA (page dédiée)"
           >
             <Sparkles className="h-[18px] w-[18px] shrink-0" />
             <span className="truncate">{collapsed ? "IA" : "Assistant IA"}</span>
@@ -448,10 +457,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   type="button"
                   onClick={() => run(onFocusBible)}
-                  className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition-colors"
+                  className={`flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] transition-colors ${
+                    activeSection === "bible" ? "font-semibold" : "font-medium hover:bg-white/10"
+                  }`}
                   style={{
-                    backgroundColor: "var(--nav-active-bg)",
-                    color: "var(--text-primary)",
+                    backgroundColor:
+                      activeSection === "bible" ? "var(--nav-active-bg)" : "transparent",
+                    color:
+                      activeSection === "bible" ? "var(--text-primary)" : "var(--text-nav)",
                   }}
                 >
                   <BookOpen className="h-[18px] w-[18px] shrink-0" />
@@ -586,8 +599,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => run(onOpenAiStudy)}
-                    className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
-                    style={{ color: "var(--blue)" }}
+                    className={`flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] transition-colors ${
+                      activeSection === "ai" ? "font-semibold" : "font-medium hover:bg-white/10"
+                    }`}
+                    style={{
+                      backgroundColor:
+                        activeSection === "ai" ? "var(--nav-active-bg)" : "transparent",
+                      color: "var(--blue)",
+                    }}
                   >
                     <Sparkles className="h-[18px] w-[18px] shrink-0" />
                     <span>Assistant IA</span>

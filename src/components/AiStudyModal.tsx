@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ArrowUp,
   BookOpen,
   Check,
@@ -11,8 +12,13 @@ import {
   Heart,
   ListTree,
   Loader2,
+  Maximize2,
+  Menu,
   MessageSquare,
+  Minimize2,
+  Minus,
   PanelLeft,
+  PanelRight,
   Pencil,
   RefreshCw,
   Search,
@@ -34,6 +40,16 @@ import {
   serializeConversation,
 } from "../lib/ai";
 import { api } from "../lib/api";
+import { parseBibleReferences } from "../lib/bibleRefs";
+
+export type AiDisplayMode = "modal" | "page" | "docked" | "minimized";
+
+interface RefClickPayload {
+  bookNr: number;
+  chapter: number;
+  verse?: number;
+  label: string;
+}
 
 export interface AiStudyTarget {
   versionId: string;
@@ -52,6 +68,10 @@ export interface AiStudyTarget {
 interface AiStudyModalProps {
   target: AiStudyTarget | null;
   aiConfig: AiConfig;
+  displayMode?: AiDisplayMode;
+  onChangeDisplayMode?: (mode: AiDisplayMode) => void;
+  onOpenMobileMenu?: () => void;
+  audioBarExpanded?: boolean;
   onOpenSettings: () => void;
   onSaveAsNote?: (target: AiStudyTarget, aiText: string) => void;
   onJumpToPassage?: (bookNr: number, chapter: number, verse?: number) => void;
@@ -111,13 +131,54 @@ function dateGroupLabel(iso: string): "Aujourd'hui" | "Hier" | "7 derniers jours
   return "Plus ancien";
 }
 
-function renderInlineFormatting(text: string): React.ReactNode[] {
+function renderTextWithBibleRefs(
+  text: string,
+  keyPrefix: string,
+  onRefClick?: (ref: RefClickPayload) => void,
+): React.ReactNode {
+  if (!onRefClick) return text;
+  const segments = parseBibleReferences(text);
+  if (segments.length === 1 && segments[0].type === "text") return text;
+  return segments.map((seg, idx) => {
+    if (seg.type === "text") {
+      return <React.Fragment key={`${keyPrefix}-t-${idx}`}>{seg.value}</React.Fragment>;
+    }
+    return (
+      <button
+        key={`${keyPrefix}-r-${idx}`}
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRefClick({
+            bookNr: seg.bookNr,
+            chapter: seg.chapter,
+            verse: seg.verse,
+            label: seg.label,
+          });
+        }}
+        className="mx-0.5 inline-flex items-baseline gap-0.5 rounded-md px-1.5 py-0.5 text-[0.92em] font-semibold underline decoration-dotted underline-offset-2 transition-opacity hover:opacity-85"
+        style={{
+          backgroundColor: "var(--blue-soft)",
+          color: "var(--blue)",
+        }}
+        title={`Ouvrir ${seg.label} dans la Bible (le chat reste accessible)`}
+      >
+        {seg.label}
+      </button>
+    );
+  });
+}
+
+function renderInlineFormatting(
+  text: string,
+  onRefClick?: (ref: RefClickPayload) => void,
+): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
         <strong key={i} className="font-semibold" style={{ color: "var(--text-primary)" }}>
-          {part.slice(2, -2)}
+          {renderTextWithBibleRefs(part.slice(2, -2), `b-${i}`, onRefClick)}
         </strong>
       );
     }
@@ -135,11 +196,18 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
         </code>
       );
     }
-    return <React.Fragment key={i}>{part}</React.Fragment>;
+    return (
+      <React.Fragment key={i}>
+        {renderTextWithBibleRefs(part, `p-${i}`, onRefClick)}
+      </React.Fragment>
+    );
   });
 }
 
-function renderRichMarkdown(md: string): React.ReactNode {
+function renderRichMarkdown(
+  md: string,
+  onRefClick?: (ref: RefClickPayload) => void,
+): React.ReactNode {
   const lines = md.replace(/\r\n/g, "\n").split("\n");
   const blocks: React.ReactNode[] = [];
   let listItems: string[] = [];
@@ -155,7 +223,7 @@ function renderRichMarkdown(md: string): React.ReactNode {
           className="my-2 list-decimal space-y-1.5 pl-5 text-[14px] leading-relaxed"
         >
           {listItems.map((it, idx) => (
-            <li key={idx}>{renderInlineFormatting(it)}</li>
+            <li key={idx}>{renderInlineFormatting(it, onRefClick)}</li>
           ))}
         </ol>,
       );
@@ -166,7 +234,7 @@ function renderRichMarkdown(md: string): React.ReactNode {
           className="my-2 list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed"
         >
           {listItems.map((it, idx) => (
-            <li key={idx}>{renderInlineFormatting(it)}</li>
+            <li key={idx}>{renderInlineFormatting(it, onRefClick)}</li>
           ))}
         </ul>,
       );
@@ -188,7 +256,7 @@ function renderRichMarkdown(md: string): React.ReactNode {
       >
         {quoteLines.map((ql, idx) => (
           <p key={idx} className={idx > 0 ? "mt-1" : ""}>
-            {renderInlineFormatting(ql)}
+            {renderInlineFormatting(ql, onRefClick)}
           </p>
         ))}
       </blockquote>,
@@ -218,7 +286,7 @@ function renderRichMarkdown(md: string): React.ReactNode {
           className="mt-4 mb-1.5 text-[14px] font-bold"
           style={{ color: "var(--text-primary)" }}
         >
-          {renderInlineFormatting(line.slice(4))}
+          {renderInlineFormatting(line.slice(4), onRefClick)}
         </h3>,
       );
       return;
@@ -232,7 +300,7 @@ function renderRichMarkdown(md: string): React.ReactNode {
           className="mt-4 mb-1.5 text-[15px] font-bold"
           style={{ color: "var(--text-primary)" }}
         >
-          {renderInlineFormatting(clean)}
+          {renderInlineFormatting(clean, onRefClick)}
         </h3>,
       );
       return;
@@ -252,7 +320,7 @@ function renderRichMarkdown(md: string): React.ReactNode {
     flushList(i);
     blocks.push(
       <p key={`p-${i}`} className="my-1.5 text-[14px] leading-relaxed">
-        {renderInlineFormatting(line)}
+        {renderInlineFormatting(line, onRefClick)}
       </p>,
     );
   });
@@ -288,11 +356,19 @@ const FOLLOW_UP_CHIPS: { label: string; mode: AiStudyMode; prompt: string }[] = 
 export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   target,
   aiConfig,
+  displayMode = "modal",
+  onChangeDisplayMode,
+  onOpenMobileMenu,
+  audioBarExpanded = false,
   onOpenSettings,
   onSaveAsNote,
   onJumpToPassage,
   onClose,
 }) => {
+  const isPageMode = displayMode === "page";
+  const isDockedMode = displayMode === "docked";
+  const isMinimizedMode = displayMode === "minimized";
+  const isModalMode = displayMode === "modal";
   const [conversations, setConversations] = useState<AiConversation[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -355,12 +431,12 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
       if (e.key === "Escape") {
         if (editingId) setEditingId(null);
         else if (mobileDrawerOpen) setMobileDrawerOpen(false);
-        else onClose();
+        else if (isModalMode) onClose();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [target, editingId, mobileDrawerOpen, onClose]);
+  }, [target, editingId, mobileDrawerOpen, isModalMode, onClose]);
 
   // Auto-scroll vers le dernier message
   useEffect(() => {
@@ -911,26 +987,121 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     }
   }
 
+  const handleInlineRefClick = onJumpToPassage
+    ? (ref: RefClickPayload) => onJumpToPassage(ref.bookNr, ref.chapter, ref.verse)
+    : undefined;
+
+  if (isMinimizedMode) {
+    return (
+      <div
+        className={`fixed right-4 z-40 flex items-center gap-1 rounded-full border p-1 shadow-2xl transition-transform hover:scale-[1.02] ${
+          audioBarExpanded ? "bottom-[104px] lg:bottom-[92px]" : "bottom-5"
+        }`}
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--blue)",
+          boxShadow: "0 12px 32px rgba(0,0,0,0.38)",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            if (onChangeDisplayMode) {
+              const isDesktop =
+                typeof window !== "undefined" ? window.innerWidth >= 1024 : true;
+              onChangeDisplayMode(isDesktop ? "docked" : "modal");
+            }
+          }}
+          className="flex items-center gap-2 rounded-full pl-2.5 pr-3 py-1.5 text-left"
+          title="Revenir à la conversation IA"
+        >
+          <span
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+            style={{ backgroundColor: "var(--blue-soft)", color: "var(--blue)" }}
+          >
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+          </span>
+          <span className="min-w-0 leading-tight">
+            <span
+              className="block max-w-[160px] truncate text-xs font-bold"
+              style={{ color: "var(--text-primary)" }}
+            >
+              Chat IA • {refLabel}
+            </span>
+            <span className="block text-[10px]" style={{ color: "var(--text-muted)" }}>
+              {loading
+                ? "Réflexion en cours..."
+                : `${messages.length} msg • Cliquer pour reprendre`}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mr-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
+          style={{ color: "var(--text-secondary)" }}
+          title="Fermer la conversation"
+          aria-label="Fermer la conversation"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
+      className={
+        isPageMode
+          ? `flex h-screen w-full flex-col overflow-hidden ${audioBarExpanded ? "pb-[76px]" : ""}`
+          : isDockedMode
+            ? `fixed right-3 top-[64px] z-40 flex w-[calc(100vw-24px)] max-w-[430px] flex-col overflow-hidden rounded-2xl border shadow-2xl lg:right-4 lg:top-[76px] lg:w-[410px] xl:w-[440px] ${
+                audioBarExpanded ? "bottom-[96px]" : "bottom-4"
+              }`
+            : "fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      }
+      style={
+        isPageMode || isDockedMode
+          ? {
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: isDockedMode ? "var(--border-subtle)" : undefined,
+              boxShadow: isDockedMode ? "0 18px 48px rgba(0,0,0,0.42)" : undefined,
+            }
+          : undefined
+      }
+      onMouseDown={
+        isModalMode
+          ? (e) => {
+              if (e.target === e.currentTarget) onClose();
+            }
+          : undefined
+      }
+      role={isModalMode ? "dialog" : undefined}
+      aria-modal={isModalMode ? true : undefined}
       aria-label={`Chat IA sur ${refLabel}`}
     >
       <div
-        className="relative flex h-[96vh] w-full overflow-hidden rounded-t-3xl border sm:h-[88vh] sm:max-h-[860px] sm:max-w-[1060px] sm:rounded-3xl"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-          boxShadow: "var(--shadow-soft)",
-        }}
+        className={
+          isPageMode || isDockedMode
+            ? "relative flex h-full w-full overflow-hidden"
+            : "relative flex h-[96vh] w-full overflow-hidden rounded-t-3xl border sm:h-[88vh] sm:max-h-[860px] sm:max-w-[1060px] sm:rounded-3xl"
+        }
+        style={
+          isPageMode || isDockedMode
+            ? { backgroundColor: "var(--bg-elevated)" }
+            : {
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+                boxShadow: "var(--shadow-soft)",
+              }
+        }
       >
-        {/* Sidebar desktop (repliable) */}
-        {sidebarOpen && (
+        {/* Sidebar desktop (repliable — en tiroir seulement en mode docked) */}
+        {sidebarOpen && !isDockedMode && (
           <aside
             className="hidden w-[270px] shrink-0 flex-col border-r md:flex"
             style={{
@@ -942,9 +1113,9 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
           </aside>
         )}
 
-        {/* Drawer mobile */}
+        {/* Drawer mobile / mode docked */}
         {mobileDrawerOpen && (
-          <div className="absolute inset-0 z-30 flex md:hidden">
+          <div className={`absolute inset-0 z-30 flex ${isDockedMode ? "" : "md:hidden"}`}>
             <aside
               className="flex h-full w-[280px] max-w-[85%] flex-col border-r shadow-2xl"
               style={{
@@ -971,29 +1142,64 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             style={{ borderColor: "var(--border-subtle)" }}
           >
             <div className="flex min-w-0 items-center gap-1.5">
-              {/* Toggle historique desktop */}
-              <button
-                type="button"
-                onClick={() => setSidebarOpen((o) => !o)}
-                className="relative hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-white/10 md:flex"
-                style={{ color: "var(--text-secondary)" }}
-                title={sidebarOpen ? "Masquer l'historique" : "Afficher l'historique"}
-                aria-label="Historique des conversations"
-              >
-                <PanelLeft className="h-4 w-4" />
-                {!sidebarOpen && conversations.length > 0 && (
-                  <span
-                    className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full"
-                    style={{ backgroundColor: "var(--blue)" }}
-                  />
-                )}
-              </button>
+              {/* Menu principal Sela sur mobile en mode pleine page */}
+              {isPageMode && onOpenMobileMenu && (
+                <button
+                  type="button"
+                  onClick={onOpenMobileMenu}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-white/10 lg:hidden"
+                  style={{ color: "var(--text-primary)" }}
+                  title="Menu Sela"
+                  aria-label="Ouvrir le menu"
+                >
+                  <Menu className="h-[18px] w-[18px]" />
+                </button>
+              )}
 
-              {/* Toggle historique mobile */}
+              {/* Retour à la Bible en mode pleine page */}
+              {isPageMode && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-xs font-semibold transition-colors hover:bg-white/10"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                  title="Revenir à la lecture biblique"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Bible</span>
+                </button>
+              )}
+
+              {/* Toggle historique desktop */}
+              {!isDockedMode && (
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen((o) => !o)}
+                  className="relative hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-white/10 md:flex"
+                  style={{ color: "var(--text-secondary)" }}
+                  title={sidebarOpen ? "Masquer l'historique" : "Afficher l'historique"}
+                  aria-label="Historique des conversations"
+                >
+                  <PanelLeft className="h-4 w-4" />
+                  {!sidebarOpen && conversations.length > 0 && (
+                    <span
+                      className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full"
+                      style={{ backgroundColor: "var(--blue)" }}
+                    />
+                  )}
+                </button>
+              )}
+
+              {/* Toggle historique mobile / mode docked */}
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
-                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-white/10 md:hidden"
+                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-white/10 ${
+                  isDockedMode ? "" : "md:hidden"
+                }`}
                 style={{ color: "var(--text-secondary)" }}
                 title="Historique des conversations"
                 aria-label="Ouvrir l'historique"
@@ -1037,25 +1243,92 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
+              {onChangeDisplayMode && !isDockedMode && (
+                <button
+                  type="button"
+                  onClick={() => onChangeDisplayMode("docked")}
+                  className="hidden h-8 items-center gap-1 rounded-xl border px-2 text-xs font-semibold transition-colors hover:bg-white/10 lg:inline-flex"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-secondary)",
+                  }}
+                  title="Ancrer le chat flottant sur le côté droit pour lire la Bible à côté"
+                  aria-label="Ancrer en côté"
+                >
+                  <PanelRight className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">En côté</span>
+                </button>
+              )}
+              {onChangeDisplayMode && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeDisplayMode(
+                      isPageMode ? "modal" : isDockedMode ? "modal" : "page",
+                    )
+                  }
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold transition-colors hover:bg-white/10"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-secondary)",
+                  }}
+                  title={
+                    isPageMode
+                      ? "Passer en fenêtre flottante centrée"
+                      : isDockedMode
+                        ? "Agrandir la fenêtre de chat"
+                        : "Ouvrir le chat dans sa propre page"
+                  }
+                  aria-label={isPageMode ? "Mode flottant" : isDockedMode ? "Agrandir" : "Pleine page"}
+                >
+                  {isPageMode ? (
+                    <>
+                      <Minimize2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Flottant</span>
+                    </>
+                  ) : isDockedMode ? (
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <>
+                      <Maximize2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Pleine page</span>
+                    </>
+                  )}
+                </button>
+              )}
+              {onChangeDisplayMode && (
+                <button
+                  type="button"
+                  onClick={() => onChangeDisplayMode("minimized")}
+                  className="flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10"
+                  style={{ color: "var(--text-secondary)" }}
+                  title="Réduire en bulle flottante"
+                  aria-label="Réduire en bulle flottante"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={startNewConversation}
-                className="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-white/10"
+                className="flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10"
                 style={{ color: "var(--text-secondary)" }}
                 title="Nouvelle conversation"
                 aria-label="Nouvelle conversation"
               >
                 <SquarePen className="h-4 w-4" />
               </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-white/10"
-                style={{ color: "var(--text-secondary)" }}
-                aria-label="Fermer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              {!isPageMode && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10"
+                  style={{ color: "var(--text-secondary)" }}
+                  aria-label="Fermer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -1162,7 +1435,11 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
 
           {/* Fil de discussion scrollable */}
           <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6">
-            <div className="mx-auto flex w-full max-w-[740px] flex-col gap-5">
+            <div
+              className={`mx-auto flex w-full flex-col gap-5 ${
+                isPageMode ? "max-w-[820px]" : "max-w-[740px]"
+              }`}
+            >
               {messages.length === 0 ? (
                 <div className="flex flex-col items-center py-6 text-center sm:py-10">
                   <span
@@ -1301,7 +1578,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                         <Sparkles className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        {renderRichMarkdown(msg.content)}
+                        {renderRichMarkdown(msg.content, handleInlineRefClick)}
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
@@ -1446,7 +1723,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
 
           {/* Composer style ChatGPT en bas */}
           <div className="shrink-0 px-3 pb-3 pt-1 sm:px-6 sm:pb-4">
-            <div className="mx-auto w-full max-w-[740px]">
+            <div className={`mx-auto w-full ${isPageMode ? "max-w-[820px]" : "max-w-[740px]"}`}>
               {/* Chips de suivi rapide quand la conversation a commencé */}
               {messages.length > 0 && (
                 <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto">

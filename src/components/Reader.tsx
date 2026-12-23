@@ -35,6 +35,7 @@ interface ReaderProps {
   settings: ReaderSettings;
   bookmarksByVerse: Map<number, Bookmark>;
   flashVerse: number | null;
+  selectAllSignal?: number;
   activeAudioVerse?: number | null;
   audioVisible: boolean;
   onNavigate: (target: ChapterRef) => void;
@@ -108,6 +109,7 @@ export const Reader: React.FC<ReaderProps> = ({
   settings,
   bookmarksByVerse,
   flashVerse,
+  selectAllSignal = 0,
   activeAudioVerse,
   audioVisible,
   onNavigate,
@@ -134,6 +136,17 @@ export const Reader: React.FC<ReaderProps> = ({
 
   const parallelScrollRef = useRef<HTMLDivElement>(null);
   const selectedSet = useMemo(() => new Set(selectedVerses), [selectedVerses]);
+  const allVerseNums = useMemo(
+    () => (chapter ? chapter.verses.map((v) => v.verse) : []),
+    [chapter],
+  );
+  const isWholeChapterSelected =
+    allVerseNums.length > 0 && selectedVerses.length === allVerseNums.length;
+
+  const toggleSelectAllChapter = useCallback(() => {
+    if (allVerseNums.length === 0) return;
+    setSelectedVerses((prev) => (prev.length === allVerseNums.length ? [] : allVerseNums));
+  }, [allVerseNums]);
 
   const isParallelReady = parallelEnabled && Boolean(chapter) && parallelChapters.length > 0;
   const parallelCols = useMemo(
@@ -179,6 +192,27 @@ export const Reader: React.FC<ReaderProps> = ({
   }, [chapter?.version_id, chapter?.book_nr, chapter?.chapter]);
 
   useEffect(() => {
+    if (selectAllSignal <= 0 || allVerseNums.length === 0) return;
+    setSelectedVerses(allVerseNums);
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {
+      // ignore
+    }
+  }, [selectAllSignal, allVerseNums]);
+
+  useEffect(() => {
+    if (selectedVerses.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectedVerses([]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedVerses.length]);
+
+  useEffect(() => {
     if (!flashVerse || !chapter) return;
     const t = window.setTimeout(() => {
       const el = document.getElementById(`verse-${flashVerse}`);
@@ -196,20 +230,25 @@ export const Reader: React.FC<ReaderProps> = ({
   const handleCopy = async () => {
     if (!chapter || selectedVerses.length === 0) return;
     const sorted = [...selectedVerses].sort((a, b) => a - b);
-    const leftLines = sorted
-      .map((vn) => chapter.verses.find((v) => v.verse === vn)?.text)
-      .filter(Boolean)
-      .join(" ");
-    const refLabel = `${chapter.book_name} ${chapter.chapter}:${formatVerseSelection(sorted)}`;
+    const joinVerses = (col: ChapterResponse) =>
+      sorted
+        .map((vn) => {
+          const t = col.verses.find((v) => v.verse === vn)?.text;
+          if (!t) return null;
+          return isWholeChapterSelected ? `${vn}. ${t}` : t;
+        })
+        .filter(Boolean)
+        .join(" ");
+    const leftLines = joinVerses(chapter);
+    const refLabel = isWholeChapterSelected
+      ? `${chapter.book_name} ${chapter.chapter}`
+      : `${chapter.book_name} ${chapter.chapter}:${formatVerseSelection(sorted)}`;
 
     let text = `« ${leftLines} » — ${refLabel} (${chapter.version_short_name})`;
     if (parallelCols.length > 1) {
       const blocks = parallelCols
         .map((col) => {
-          const lines = sorted
-            .map((vn) => col.verses.find((v) => v.verse === vn)?.text)
-            .filter(Boolean)
-            .join(" ");
+          const lines = joinVerses(col);
           return lines ? `• ${col.version_short_name} : « ${lines} »` : null;
         })
         .filter(Boolean);
@@ -413,17 +452,30 @@ export const Reader: React.FC<ReaderProps> = ({
           </div>
         ) : (
           <>
-            {/* Grand titre serif centré (exact bible.com) */}
-            <h1
-              className={`font-serif-reader text-center font-bold leading-[1.15] tracking-tight ${
-                isParallelReady
-                  ? "my-6 text-[28px] sm:my-8 sm:text-[34px]"
-                  : "my-8 text-[32px] sm:my-12 sm:text-[39px]"
-              }`}
-              style={{ color: "var(--text-body)" }}
-            >
-              {chapter.book_name} {chapter.chapter}
-            </h1>
+            {/* Grand titre serif centré (cliquable pour sélectionner tout le chapitre) */}
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={toggleSelectAllChapter}
+                className={`font-serif-reader rounded-2xl px-4 py-1.5 text-center font-bold leading-[1.15] tracking-tight transition-colors hover:bg-white/5 ${
+                  isParallelReady
+                    ? "my-6 text-[28px] sm:my-8 sm:text-[34px]"
+                    : "my-8 text-[32px] sm:my-12 sm:text-[39px]"
+                }`}
+                style={{
+                  color: "var(--text-body)",
+                  backgroundColor: isWholeChapterSelected ? "var(--blue-soft)" : "transparent",
+                }}
+                title={
+                  isWholeChapterSelected
+                    ? "Chapitre entier sélectionné — cliquer pour désélectionner"
+                    : "Cliquer pour sélectionner tout le chapitre (Ctrl+A)"
+                }
+                aria-pressed={isWholeChapterSelected}
+              >
+                {chapter.book_name} {chapter.chapter}
+              </button>
+            </div>
 
             {/* Barre sticky de contrôle du Mode Parallèle (épurée, 2 fines rangées alignées) */}
             {isParallelReady && parallelCols.length > 1 && (
@@ -930,7 +982,9 @@ export const Reader: React.FC<ReaderProps> = ({
         >
           <div className="mb-3 flex items-center justify-between">
             <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-              {chapter.book_name} {chapter.chapter}:{formatVerseSelection(selectedVerses)}{" "}
+              {isWholeChapterSelected
+                ? `${chapter.book_name} ${chapter.chapter} (chapitre entier • ${allVerseNums.length} v.)`
+                : `${chapter.book_name} ${chapter.chapter}:${formatVerseSelection(selectedVerses)}`}{" "}
               <span className="font-normal" style={{ color: "var(--text-secondary)" }}>
                 {isParallelReady && parallelCols.length > 1
                   ? parallelCols.map((c) => c.version_short_name).join(" • ")
@@ -994,9 +1048,14 @@ export const Reader: React.FC<ReaderProps> = ({
             <button
               type="button"
               onClick={() => {
-                const copy = [...selectedVerses];
-                setSelectedVerses([]);
-                onOpenAiStudy(copy);
+                if (isWholeChapterSelected) {
+                  setSelectedVerses([]);
+                  onOpenAiStudyChapter();
+                } else {
+                  const copy = [...selectedVerses];
+                  setSelectedVerses([]);
+                  onOpenAiStudy(copy);
+                }
               }}
               className="flex h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-opacity hover:opacity-90"
               style={{

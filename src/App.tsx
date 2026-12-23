@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { AiSettingsModal } from "./components/AiSettingsModal";
-import { AiStudyModal, AiStudyTarget } from "./components/AiStudyModal";
+import { AiDisplayMode, AiStudyModal, AiStudyTarget } from "./components/AiStudyModal";
 import { AudioPlayer } from "./components/AudioPlayer";
 import { AutoScrollMiniPill, AutoScrollPopover } from "./components/AutoScrollPopover";
 import { BookChapterModal } from "./components/BookChapterModal";
@@ -155,6 +155,7 @@ export default function App() {
   const [aiConfig, setAiConfig] = useState<AiConfig>(DEFAULT_AI_CONFIG);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [aiStudyTarget, setAiStudyTarget] = useState<AiStudyTarget | null>(null);
+  const [aiDisplayMode, setAiDisplayMode] = useState<AiDisplayMode>("modal");
   const [compareState, setCompareState] = useState<{
     verses: number[];
     items: { versionShort: string; lang: string; text: string }[];
@@ -175,6 +176,7 @@ export default function App() {
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(false);
   const [autoScrollPopoverOpen, setAutoScrollPopoverOpen] = useState(false);
   const [flashVerse, setFlashVerse] = useState<number | null>(null);
+  const [selectAllSignal, setSelectAllSignal] = useState(0);
 
   const [hydrated, setHydrated] = useState(false);
   const autoStartedByAudioRef = useRef(false);
@@ -379,8 +381,10 @@ export default function App() {
         setSearchOpen(true);
         return;
       }
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || targetEl?.isContentEditable)
+        return;
       if (
         bookModalOpen ||
         versionsModalOpen ||
@@ -389,10 +393,20 @@ export default function App() {
         offlineOpen ||
         goalsModalOpen ||
         aiSettingsOpen ||
-        aiStudyTarget !== null ||
-        noteEditorTarget !== null
+        (aiStudyTarget !== null && (aiDisplayMode === "modal" || aiDisplayMode === "page")) ||
+        noteEditorTarget !== null ||
+        compareState !== null ||
+        crossRefsVerse !== null
       )
         return;
+
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setSelectAllSignal((s) => s + 1);
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === "/") {
         e.preventDefault();
@@ -838,6 +852,7 @@ export default function App() {
         .filter((v) => (v.verse >= minV - 2 && v.verse < minV) || (v.verse > maxV && v.verse <= maxV + 2))
         .map((v) => `${v.verse}. ${v.text}`)
         .join(" ");
+      setAiDisplayMode("modal");
       setAiStudyTarget({
         versionId: chapter.version_id,
         versionShort: chapter.version_short_name,
@@ -861,6 +876,7 @@ export default function App() {
       .map((v) => `${v.verse}. ${v.text}`)
       .join(" ")
       .slice(0, 24000);
+    setAiDisplayMode("modal");
     setAiStudyTarget({
       versionId: chapter.version_id,
       versionShort: chapter.version_short_name,
@@ -875,6 +891,45 @@ export default function App() {
       chapterVerseCount: chapter.verses.length,
     });
   }, [chapter]);
+
+  const openAiStudyPage = useCallback(() => {
+    setAiDisplayMode("page");
+    setAiStudyTarget((prev) => {
+      if (prev) return prev;
+      if (chapter) {
+        const passageText = chapter.verses
+          .map((v) => `${v.verse}. ${v.text}`)
+          .join(" ")
+          .slice(0, 24000);
+        return {
+          versionId: chapter.version_id,
+          versionShort: chapter.version_short_name,
+          versionName: chapter.version_name,
+          bookNr: chapter.book_nr,
+          bookName: chapter.book_name,
+          chapter: chapter.chapter,
+          verses: [],
+          passageText,
+          surroundingContext: "",
+          chapterFullText: passageText,
+          chapterVerseCount: chapter.verses.length,
+        };
+      }
+      const fallbackBook = books.find((b) => b.book_nr === bookNr);
+      const vMeta = versions.find((v) => v.id === currentVersion);
+      return {
+        versionId: currentVersion,
+        versionShort: vMeta?.short_name ?? currentVersion.toUpperCase(),
+        versionName: vMeta?.name ?? currentVersion.toUpperCase(),
+        bookNr,
+        bookName: fallbackBook?.name ?? "Bible",
+        chapter: chapterNr,
+        verses: [],
+        passageText: "",
+        surroundingContext: "",
+      };
+    });
+  }, [chapter, books, bookNr, chapterNr, versions, currentVersion]);
 
   const handleSaveAiAsNote = useCallback(
     (target: AiStudyTarget, aiText: string) => {
@@ -1233,8 +1288,34 @@ export default function App() {
     };
   }, [activeGoal, books, bookNr, chapterNr, handleCompleteGoalChapterAndNext]);
 
+  const handleJumpFromAiChat = useCallback(
+    (bNr: number, chNr: number, vNr?: number) => {
+      handleJumpVerse(bNr, chNr, vNr, false);
+      const isDesktop = typeof window !== "undefined" ? window.innerWidth >= 1024 : true;
+      if (isDesktop) {
+        setCompanionOpen(false);
+        setAiDisplayMode("docked");
+      } else {
+        setAiDisplayMode("minimized");
+      }
+    },
+    [handleJumpVerse],
+  );
+
+  const handleAiDisplayModeChange = useCallback((nextMode: AiDisplayMode) => {
+    if (nextMode === "docked") {
+      setCompanionOpen(false);
+    }
+    setAiDisplayMode(nextMode);
+  }, []);
+
   const activeVersionShort =
     versions.find((v) => v.id === currentVersion)?.short_name ?? currentVersion.toUpperCase();
+  const isAiPageOpen = aiStudyTarget !== null && aiDisplayMode === "page";
+  const isAiDockedOpen = aiStudyTarget !== null && aiDisplayMode === "docked";
+  const closeAiPageIfOpen = useCallback(() => {
+    if (isAiPageOpen) setAiStudyTarget(null);
+  }, [isAiPageOpen]);
 
   return (
     <div
@@ -1255,31 +1336,63 @@ export default function App() {
         downloadedAudioCount={downloadedAudioCount}
         goalsCount={readingGoals.length}
         hasActiveGoal={Boolean(activeGoal)}
-        onOpenHome={() => setExploreOpen(true)}
-        onFocusBible={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        onOpenDailyVerse={() => setExploreOpen(true)}
-        onOpenGoals={() => setGoalsModalOpen(true)}
-        onOpenPlans={() => setExploreOpen(true)}
+        activeSection={isAiPageOpen ? "ai" : "bible"}
+        onOpenHome={() => {
+          closeAiPageIfOpen();
+          setExploreOpen(true);
+        }}
+        onFocusBible={() => {
+          closeAiPageIfOpen();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        onOpenDailyVerse={() => {
+          closeAiPageIfOpen();
+          setExploreOpen(true);
+        }}
+        onOpenGoals={() => {
+          closeAiPageIfOpen();
+          setGoalsModalOpen(true);
+        }}
+        onOpenPlans={() => {
+          closeAiPageIfOpen();
+          setExploreOpen(true);
+        }}
         onOpenOffline={() => setOfflineOpen(true)}
-        onOpenAiStudy={openAiStudyForChapter}
+        onOpenAiStudy={openAiStudyPage}
         onOpenAiSettings={() => setAiSettingsOpen(true)}
         onOpenVersions={openVersionsModalSelect}
-        onOpenSearch={() => setSearchOpen(true)}
-        onOpenBooks={() => setBookModalOpen(true)}
+        onOpenSearch={() => {
+          closeAiPageIfOpen();
+          setSearchOpen(true);
+        }}
+        onOpenBooks={() => {
+          closeAiPageIfOpen();
+          setBookModalOpen(true);
+        }}
         canParallel={versions.length > 1}
         parallelEnabled={parallelEnabled}
-        onToggleParallel={handleToggleParallel}
+        onToggleParallel={() => {
+          closeAiPageIfOpen();
+          handleToggleParallel();
+        }}
         companionOpen={companionOpen}
-        onToggleCompanion={() => setCompanionOpen((o) => !o)}
+        onToggleCompanion={() => {
+          closeAiPageIfOpen();
+          setCompanionOpen((o) => !o);
+        }}
         autoScrollEnabled={autoScrollEnabled}
         onOpenAutoScrollSettings={() => setAutoScrollPopoverOpen(true)}
         settings={settings}
         onUpdateSettings={updateSettings}
-        onSelectRecent={(r) => handleJumpFromBookmark(r.versionId, r.bookNr, r.chapter, 1)}
+        onSelectRecent={(r) => {
+          closeAiPageIfOpen();
+          handleJumpFromBookmark(r.versionId, r.bookNr, r.chapter, 1);
+        }}
       />
 
       {/* Zone principale droite */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <div className={isAiPageOpen ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
         <TopBar
           versions={versions}
           currentVersion={currentVersion}
@@ -1348,7 +1461,11 @@ export default function App() {
         )}
 
         {/* Contenu : Colonne de lecture centrée + Carte flottante Compagnon à droite */}
-        <div className="flex min-w-0 flex-1 items-start gap-6 px-0 xl:pr-6">
+        <div
+          className={`flex min-w-0 flex-1 items-start gap-6 px-0 xl:pr-6 ${
+            isAiDockedOpen ? "lg:pr-[430px] xl:pr-[464px]" : ""
+          }`}
+        >
           <Reader
             chapter={chapter}
             parallelChapters={parallelChapters}
@@ -1359,6 +1476,7 @@ export default function App() {
             settings={settings}
             bookmarksByVerse={bookmarksByVerse}
             flashVerse={flashVerse}
+            selectAllSignal={selectAllSignal}
             activeAudioVerse={audioVisible ? activeAudioVerse : null}
             audioVisible={audioBarExpanded}
             onNavigate={navigateToRef}
@@ -1404,6 +1522,21 @@ export default function App() {
             onClose={() => setCompanionOpen(false)}
           />
         </div>
+        </div>
+
+        {/* Instance unique du chat IA : page dédiée, centré, ancré côté droit OU bulle réduite */}
+        <AiStudyModal
+          target={aiStudyTarget}
+          aiConfig={aiConfig}
+          displayMode={aiDisplayMode}
+          onChangeDisplayMode={handleAiDisplayModeChange}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          audioBarExpanded={audioBarExpanded}
+          onOpenSettings={() => setAiSettingsOpen(true)}
+          onSaveAsNote={handleSaveAiAsNote}
+          onJumpToPassage={handleJumpFromAiChat}
+          onClose={() => setAiStudyTarget(null)}
+        />
       </div>
 
       {/* Lecteur Audio bas exact bible.com */}
@@ -1560,18 +1693,6 @@ export default function App() {
         onSave={handleSaveNoteFromModal}
         onDelete={handleDeleteFromNoteModal}
         onClose={() => setNoteEditorTarget(null)}
-      />
-
-      <AiStudyModal
-        target={aiStudyTarget}
-        aiConfig={aiConfig}
-        onOpenSettings={() => setAiSettingsOpen(true)}
-        onSaveAsNote={handleSaveAiAsNote}
-        onJumpToPassage={(b, c, v) => {
-          setAiStudyTarget(null);
-          handleJumpVerse(b, c, v, false);
-        }}
-        onClose={() => setAiStudyTarget(null)}
       />
 
       <AiSettingsModal

@@ -1003,6 +1003,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     </div>
                     {[
                       ["/", "Rechercher / changer chapitre"],
+                      ["Ctrl+A", "Sélectionner tout le chapitre"],
                       ["B", "Ouvrir les livres"],
                       ["C", "Afficher / masquer Explorer"],
                       ["S", "Défilement automatique"],
@@ -1047,7 +1048,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenBooksModal}
-            className="flex h-9 min-w-0 max-w-[180px] items-center gap-1 rounded-full px-3 text-sm font-bold transition-colors hover:opacity-90 sm:max-w-[260px]"
+            className="flex h-9 min-w-0 max-w-[140px] items-center gap-1 rounded-full px-3 text-sm font-bold transition-colors hover:opacity-90 sm:max-w-[240px]"
             style={{ backgroundColor: "var(--bg-elevated)", color: "var(--text-primary)" }}
             title="Choisir un livre ou un chapitre"
           >
@@ -1056,7 +1057,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <button
             type="button"
             onClick={onOpenVersionsModal}
@@ -1107,6 +1108,23 @@ export const TopBar: React.FC<TopBarProps> = ({
             title="Taille des écritures & affichage"
           >
             Aa
+          </button>
+          <button
+            type="button"
+            onClick={cycleTheme}
+            className="flex h-8 w-8 items-center justify-center rounded-full border transition-colors hover:bg-white/10"
+            style={{
+              borderColor: "var(--border-control)",
+              color: "var(--text-primary)",
+            }}
+            title={`Thème : ${settings.theme === "dark" ? "Sombre" : settings.theme === "light" ? "Clair" : "Sépia"}`}
+            aria-label="Changer le thème"
+          >
+            {settings.theme === "dark" ? (
+              <Sun className="h-4 w-4" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
           </button>
         </div>
       </div>
