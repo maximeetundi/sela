@@ -5,8 +5,10 @@ use bible_core::importer::{
     builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder, install_catalog_version,
 };
 use bible_core::server::spawn_audio_server;
+#[cfg(not(mobile))]
+use bible_core::resolve_data_dir;
 use bible_core::{
-    resolve_data_dir, AiConversationRecord, AiProjectRecord, AiStudyRequest, AiStudyResponse,
+    AiConversationRecord, AiProjectRecord, AiStudyRequest, AiStudyResponse,
     AiTestRequest, AiTestResponse, AudioStatsResponse, BookInfo, Bookmark, BookmarkInput,
     CatalogVersion, ChapterResponse, CrossReferenceItem, DownloadState, PreferencesMap,
     SearchResult, SharedDownloadState, VerseLookupItem, VerseTimestampInput, VersionInfo,
@@ -14,6 +16,9 @@ use bible_core::{
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{Manager, State};
+
+#[cfg(has_starter_db)]
+static STARTER_DB_GZ: &[u8] = include_bytes!("../assets/starter_bible.sqlite.gz");
 
 struct DesktopState {
     db: Database,
@@ -333,32 +338,52 @@ fn delete_ai_project(state: State<'_, DesktopState>, id: String) -> Result<bool,
     state.db.delete_ai_project(&id).map_err(|e| e.to_string())
 }
 
-fn ensure_bundled_db_copied(app: &tauri::App, target_dir: &std::path::Path) {
+#[cfg(has_starter_db)]
+fn ensure_bundled_db_copied(_app: &tauri::App, target_dir: &std::path::Path) {
     let target_db = target_dir.join("bible.sqlite");
     if target_db.exists() {
         return;
     }
-    if let Ok(res_dir) = app.path().resource_dir() {
-        let candidates = [
-            res_dir.join("bible.sqlite"),
-            res_dir.join("data").join("bible.sqlite"),
-            res_dir.join("_up_").join("data").join("bible.sqlite"),
-        ];
-        for cand in candidates {
-            if cand.is_file() {
-                let _ = std::fs::create_dir_all(target_dir);
-                let _ = std::fs::copy(&cand, &target_db);
-                break;
+    if let Err(err) = std::fs::create_dir_all(target_dir) {
+        eprintln!("Impossible de créer {:?}: {}", target_dir, err);
+        return;
+    }
+    let tmp_db = target_dir.join("bible.sqlite.tmp");
+    let mut decoder = flate2::read::GzDecoder::new(STARTER_DB_GZ);
+    match std::fs::File::create(&tmp_db) {
+        Ok(mut out) => {
+            if let Err(err) = std::io::copy(&mut decoder, &mut out) {
+                eprintln!("Échec décompression base embarquée: {}", err);
+                let _ = std::fs::remove_file(&tmp_db);
+                return;
             }
+            drop(out);
+            if let Err(err) = std::fs::rename(&tmp_db, &target_db) {
+                eprintln!("Échec renommage base embarquée: {}", err);
+                let _ = std::fs::remove_file(&tmp_db);
+            }
+        }
+        Err(err) => {
+            eprintln!("Impossible de créer {:?}: {}", tmp_db, err);
         }
     }
 }
+
+#[cfg(not(has_starter_db))]
+fn ensure_bundled_db_copied(_app: &tauri::App, _target_dir: &std::path::Path) {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            #[cfg(mobile)]
+            let data_dir = app
+                .path()
+                .app_local_data_dir()
+                .expect("Impossible de résoudre app_local_data_dir sur mobile");
+            #[cfg(not(mobile))]
             let data_dir = resolve_data_dir();
+
             ensure_bundled_db_copied(app, &data_dir);
             let db = Database::open(&data_dir).expect("Impossible d'ouvrir la base SQLite");
             let audio_port = tauri::async_runtime::block_on(spawn_audio_server(db.clone()))

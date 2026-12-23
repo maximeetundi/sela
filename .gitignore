@@ -7,6 +7,10 @@ dist/
 target/
 bible-core/target/
 src-tauri/target/
+src-tauri/gen/
+src-tauri/assets/starter_bible.sqlite.gz
+*.apk
+*.idsig
 
 # Données locales volumineuses (reconstruites via bible-seed ou téléchargées à la demande)
 data/*

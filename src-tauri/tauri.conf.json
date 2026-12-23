@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' http://127.0.0.1:* https://archive.org https://*.archive.org blob:; connect-src 'self' http://127.0.0.1:* https://api.getbible.net https://archive.org https://*.archive.org ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' http://127.0.0.1:* https://archive.org https://*.archive.org blob:; connect-src 'self' http://127.0.0.1:* https://api.getbible.net https://bolls.life https://archive.org https://*.archive.org ipc: http://ipc.localhost https://ipc.localhost"
     }
   },
   "bundle": {
@@ -35,9 +35,6 @@
       "icons/128x128@2x.png",
       "icons/icon.ico",
       "icons/icon.png"
-    ],
-    "resources": [
-      "../data/bible.sqlite"
     ]
   }
 }
