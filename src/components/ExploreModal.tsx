@@ -7,7 +7,7 @@ import {
   Loader2,
   Sparkles,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { api } from "../lib/api";
 import { VerseLookupItem } from "../lib/types";
 import { useI18n } from "../lib/i18n";

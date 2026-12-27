@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Bookmark as BookmarkIcon, Search, Trash2, X } from "lucide-react";
+import { Bookmark as BookmarkIcon, Search, Trash2, X } from "./Icons";
 import { Bookmark } from "../lib/types";
 import { useI18n } from "../lib/i18n";
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, Link2, Loader2, X } from "lucide-react";
+import { ArrowRight, Link2, Loader2, X } from "./Icons";
 import { api } from "../lib/api";
 import { CrossReferenceItem } from "../lib/types";
 import { useI18n } from "../lib/i18n";

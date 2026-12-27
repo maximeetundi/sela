@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, Lock, ShieldCheck, User, X } from "lucide-react";
+import { Check, Loader2, Lock, ShieldCheck, User, X } from "./Icons";
 import {
   BillingDurationSpec,
   BillingPlan,

@@ -33,7 +33,7 @@ import {
   StickyNote,
   Trash2,
   X,
-} from "lucide-react";
+} from "./Icons";
 import {
   AI_PROJECT_COLORS,
   AiConfig,

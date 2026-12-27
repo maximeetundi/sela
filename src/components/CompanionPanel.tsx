@@ -15,7 +15,7 @@ import {
   StickyNote,
   Trash2,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { api, hasServerAudio, isWebRuntime } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { BookInfo, Bookmark, CrossReferenceItem } from "../lib/types";

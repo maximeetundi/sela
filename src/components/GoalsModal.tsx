@@ -10,7 +10,7 @@ import {
   Target,
   Trash2,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { api } from "../lib/api";
 import {
   getBookNameFromList,

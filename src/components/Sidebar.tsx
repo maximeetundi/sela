@@ -17,7 +17,7 @@ import {
   Sun,
   Target,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { ReaderSettings, RecentChapter } from "../lib/types";
 import { isWebRuntime } from "../lib/api";
 import { CloudSession } from "../lib/cloud";

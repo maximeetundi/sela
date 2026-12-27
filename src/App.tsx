@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { X } from "./components/Icons";
 import { AiSettingsModal } from "./components/AiSettingsModal";
 import { AiDisplayMode, AiStudyModal, AiStudyTarget } from "./components/AiStudyModal";
 import { AudioPlayer } from "./components/AudioPlayer";

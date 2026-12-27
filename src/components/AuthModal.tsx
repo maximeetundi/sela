@@ -11,7 +11,7 @@ import {
   Sparkles,
   User,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { cloudApi, CloudQuota, CloudSession } from "../lib/cloud";
 import { useI18n } from "../lib/i18n";
 

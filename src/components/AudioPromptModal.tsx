@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Download, Headphones, Loader2, Play, VolumeX, X } from "lucide-react";
+import { Download, Headphones, Loader2, Play, VolumeX, X } from "./Icons";
 import { isWebRuntime } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 

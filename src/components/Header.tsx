@@ -11,7 +11,7 @@ import {
   Moon,
   Search,
   Sun,
-} from "lucide-react";
+} from "./Icons";
 import { ReaderSettings, ThemeMode, VersionInfo } from "../lib/types";
 
 interface HeaderProps {

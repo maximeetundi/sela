@@ -7,7 +7,7 @@ import {
   Plus,
   SlidersHorizontal,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { ReaderSettings } from "../lib/types";
 import { useI18n } from "../lib/i18n";
 

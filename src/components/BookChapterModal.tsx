@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Headphones, Info, Search, X } from "lucide-react";
+import { ChevronLeft, Headphones, Info, Search, X } from "./Icons";
 import { BookInfo } from "../lib/types";
 import { useI18n } from "../lib/i18n";
 

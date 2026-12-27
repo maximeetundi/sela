@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, CornerUpLeft, MapPin, Target, X } from "lucide-react";
+import { Check, CornerUpLeft, MapPin, Target, X } from "./Icons";
 import {
   getBookNameFromList,
   getGoalCompletedCount,

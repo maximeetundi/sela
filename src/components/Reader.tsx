@@ -15,7 +15,7 @@ import {
   Sparkles,
   StickyNote,
   X,
-} from "lucide-react";
+} from "./Icons";
 import {
   Bookmark,
   ChapterRef,

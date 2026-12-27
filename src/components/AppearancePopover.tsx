@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { AlignLeft, BookText, Minus, Plus } from "lucide-react";
+import { AlignLeft, BookText, Minus, Plus } from "./Icons";
 import { ReaderSettings, ThemeMode } from "../lib/types";
 
 interface AppearancePopoverProps {

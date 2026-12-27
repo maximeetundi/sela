@@ -10,7 +10,7 @@ import {
   Search,
   Trash2,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { api } from "../lib/api";
 import { CatalogVersion } from "../lib/types";
 import { useI18n } from "../lib/i18n";

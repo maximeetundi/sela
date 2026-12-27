@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Loader2, Search, X } from "lucide-react";
+import { Loader2, Search, X } from "./Icons";
 import { api } from "../lib/api";
 import { SearchResult } from "../lib/types";
 import { useI18n } from "../lib/i18n";

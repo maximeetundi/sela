@@ -22,7 +22,7 @@ import {
   Sparkles,
   Sun,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { BookInfo, ReaderSettings, SearchResult, ThemeMode, VersionInfo } from "../lib/types";
 import { CloudSession } from "../lib/cloud";
 import { api } from "../lib/api";

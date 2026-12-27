@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { BookOpen, Check, ChevronRight, Globe, X } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Globe, X } from "./Icons";
 import { pickDefaultVersionForLanguage, UI_LANGUAGES, UiLanguage, useI18n } from "../lib/i18n";
 import { VersionInfo } from "../lib/types";
 

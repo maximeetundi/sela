@@ -9,7 +9,7 @@ import {
   Trash2,
   Wifi,
   X,
-} from "lucide-react";
+} from "./Icons";
 import { api, formatBytes, hasServerAudio, SERVER_AUDIO_VERSIONS } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { AudioMode, AudioStatsResponse, DownloadState } from "../lib/types";

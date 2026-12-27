@@ -15,7 +15,7 @@ import {
   VolumeX,
   Wifi,
   X,
-} from "lucide-react";
+} from "./Icons";
 import {
   api,
   formatTime,

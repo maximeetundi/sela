@@ -16,7 +16,7 @@ import {
   Sparkles,
   User,
   X,
-} from "lucide-react";
+} from "./Icons";
 import {
   AI_RESPONSE_LANGUAGES,
   AI_TIERS,
