@@ -82,6 +82,48 @@ export interface CatalogAssetItem {
   url: string;
 }
 
+export interface SebPayOperator {
+  code: string;
+  name: string;
+}
+
+export interface SebPayCountry {
+  code: string;
+  name: string;
+  prefix: string;
+  currency: string;
+  operators: SebPayOperator[];
+}
+
+export interface PaymentCountriesResponse {
+  configured: boolean;
+  provider: string;
+  countries: SebPayCountry[];
+}
+
+export interface CheckoutResponse {
+  subscription_id: string;
+  external_reference?: string;
+  transaction_id?: string;
+  plan_id: string;
+  provider: string;
+  currency: string;
+  amount_minor: number;
+  status: string;
+  message?: string;
+}
+
+export interface SubscriptionStatusResponse {
+  subscription_id: string;
+  plan_id: string;
+  provider: string;
+  currency: string;
+  amount_minor: number;
+  status: "pending" | "paid" | "failed" | string;
+  user?: CloudUser;
+  quota: CloudQuota;
+}
+
 export interface CloudAiStudyPayload {
   tier: AiTierId;
   mode: AiStudyMode;
@@ -472,15 +514,47 @@ export const cloudApi = {
     return data.plans;
   },
 
-  async startCheckout(
-    planId: string,
-    provider: "stripe" | "cinetpay" | "fedapay" | "flutterwave" = "stripe",
-    currency = "EUR",
-  ): Promise<unknown> {
-    return cloudFetch("/api/v1/billing/checkout", {
+  async getPaymentCountries(): Promise<PaymentCountriesResponse> {
+    return cloudFetch<PaymentCountriesResponse>("/api/v1/billing/countries", {}, { auth: false });
+  },
+
+  async startCheckout(payload: {
+    plan_id: string;
+    provider?: "sebpay" | "stripe" | "cinetpay" | "fedapay" | "flutterwave";
+    currency?: string;
+    country?: string;
+    operator?: string;
+    phone?: string;
+  }): Promise<CheckoutResponse> {
+    return cloudFetch<CheckoutResponse>("/api/v1/billing/checkout", {
       method: "POST",
-      body: JSON.stringify({ plan_id: planId, provider, currency }),
+      body: JSON.stringify({
+        plan_id: payload.plan_id,
+        provider: payload.provider ?? "sebpay",
+        currency: payload.currency ?? "XAF",
+        country: payload.country ?? "",
+        operator: payload.operator ?? "",
+        phone: payload.phone ?? "",
+      }),
     });
+  },
+
+  async getSubscriptionStatus(
+    subscriptionId: string,
+    force = false,
+  ): Promise<SubscriptionStatusResponse> {
+    const query = force ? "?force=1" : "";
+    const data = await cloudFetch<SubscriptionStatusResponse>(
+      `/api/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}${query}`,
+    );
+    if (data.quota) saveStoredQuota(data.quota);
+    if (data.user) {
+      const existing = loadStoredSession();
+      if (existing) {
+        saveStoredSession({ ...existing, user: data.user }, data.quota);
+      }
+    }
+    return data;
   },
 
   async getCatalogAssets(): Promise<{ base_url: string; assets: CatalogAssetItem[] }> {

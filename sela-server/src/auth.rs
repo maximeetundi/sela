@@ -476,6 +476,16 @@ pub async fn start_auth(
     }))
 }
 
+pub fn validate_display_name(raw: &str) -> Result<String, AppError> {
+    let cleaned: String = raw.trim().chars().take(80).collect();
+    if cleaned.chars().count() < 2 {
+        return Err(AppError::bad_request(
+            "Le nom complet est obligatoire (au moins 2 caractères).",
+        ));
+    }
+    Ok(cleaned)
+}
+
 #[derive(Debug, Deserialize)]
 pub struct RegisterRequest {
     pub email: String,
@@ -513,10 +523,10 @@ pub async fn register(
         ));
     }
 
+    let display_name = validate_display_name(&req.display_name)?;
     consume_latest_otp(&state, &email, &req.otp).await?;
     let pin_hash = hash_pin(pin)?;
     let user_id = Uuid::new_v4();
-    let display_name = req.display_name.trim().chars().take(80).collect::<String>();
 
     sqlx::query(
         r#"
@@ -802,7 +812,7 @@ pub async fn update_profile(
     auth: AuthUser,
     Json(req): Json<UpdateProfileRequest>,
 ) -> Result<Json<UpdateProfileResponse>, AppError> {
-    let display_name = req.display_name.trim().chars().take(80).collect::<String>();
+    let display_name = validate_display_name(&req.display_name)?;
     let avatar_color = normalize_avatar_color(&req.avatar_color);
     let bio = req.bio.trim().chars().take(180).collect::<String>();
 

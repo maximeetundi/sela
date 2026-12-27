@@ -85,7 +85,13 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/sync/push", post(sync::push_sync))
         .route("/api/v1/sync/pull", get(sync::pull_sync))
         .route("/api/v1/billing/plans", get(billing::list_plans))
+        .route("/api/v1/billing/countries", get(billing::list_payment_countries))
         .route("/api/v1/billing/checkout", post(billing::start_checkout))
+        .route(
+            "/api/v1/billing/subscriptions/{id}",
+            get(billing::get_subscription_status),
+        )
+        .route("/api/v1/billing/webhooks/sebpay", post(billing::webhook_sebpay))
         .route("/api/v1/billing/webhooks/stripe", post(billing::webhook_stripe))
         .route(
             "/api/v1/billing/webhooks/mobile-money",
@@ -184,5 +190,28 @@ mod tests {
         assert_eq!(normalize_avatar_color("  #f04c59 "), "#f04c59");
         assert_eq!(normalize_avatar_color("invalid"), "#3b82f6");
         assert_eq!(normalize_avatar_color("#fff"), "#3b82f6");
+    }
+
+    #[test]
+    fn test_display_name_and_sebpay_phone_validation() {
+        use super::auth::validate_display_name;
+        use super::billing::normalize_sebpay_phone;
+
+        assert_eq!(validate_display_name("  Samuel Mbarga  ").unwrap(), "Samuel Mbarga");
+        assert!(validate_display_name("").is_err());
+        assert!(validate_display_name("A").is_err());
+
+        assert_eq!(
+            normalize_sebpay_phone("CM", "237", "mtn", "670 12 34 56").unwrap(),
+            "237670123456"
+        );
+        assert_eq!(
+            normalize_sebpay_phone("CM", "237", "orange", "+237 699 11 22 33").unwrap(),
+            "237699112233"
+        );
+        // Operator mismatch rejected
+        assert!(normalize_sebpay_phone("CM", "237", "mtn", "699112233").is_err());
+        assert!(normalize_sebpay_phone("CM", "237", "orange", "670123456").is_err());
+        assert!(normalize_sebpay_phone("CM", "237", "mtn", "12").is_err());
     }
 }

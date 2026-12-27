@@ -2002,6 +2002,7 @@ export default function App() {
         onUserUpdated={(user) =>
           setCloudSession((prev) => (prev ? { ...prev, user } : prev))
         }
+        onQuotaUpdated={setCloudQuota}
         onSaveConfig={handleSaveAiConfig}
         onClose={() => setAiSettingsOpen(false)}
       />

@@ -31,10 +31,12 @@ import {
   CloudUser,
   getCloudServerUrl,
   getLastSyncAt,
+  SebPayCountry,
   ServerAiModelTier,
   setCloudServerUrl,
 } from "../lib/cloud";
 import { useI18n } from "../lib/i18n";
+import { PaymentModal } from "./PaymentModal";
 
 const AVATAR_COLORS = [
   "#3b82f6",
@@ -67,6 +69,7 @@ interface AiSettingsModalProps {
   onOpenAuth: () => void;
   onLogout: () => void;
   onUserUpdated?: (user: CloudUser) => void;
+  onQuotaUpdated?: (quota: CloudQuota) => void;
   onSaveConfig: (next: AiConfig) => void;
   onClose: () => void;
 }
@@ -85,6 +88,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   onOpenAuth,
   onLogout,
   onUserUpdated,
+  onQuotaUpdated,
   onSaveConfig,
   onClose,
 }) => {
@@ -98,7 +102,9 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   const [serverUrl, setServerUrl] = useState(getCloudServerUrl());
   const [serverMsg, setServerMsg] = useState<string | null>(null);
   const [checkingServer, setCheckingServer] = useState(false);
-  const [checkoutMsg, setCheckoutMsg] = useState<string | null>(null);
+  const [momoCountries, setMomoCountries] = useState<SebPayCountry[]>([]);
+  const [momoConfigured, setMomoConfigured] = useState(false);
+  const [selectedPlanForPay, setSelectedPlanForPay] = useState<BillingPlan | null>(null);
 
   // Personnalisation profil
   const [displayName, setDisplayName] = useState("");
@@ -120,7 +126,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
     setDraft({ ...config });
     setServerUrl(getCloudServerUrl());
     setServerMsg(null);
-    setCheckoutMsg(null);
+    setSelectedPlanForPay(null);
     setProfileFeedback(null);
     setPinFeedback(null);
     setShowPinForm(false);
@@ -144,12 +150,23 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
       .then((list) => setPlans(list))
       .catch(() => setPlans([]));
 
+    cloudApi
+      .getPaymentCountries()
+      .then((res) => {
+        setMomoConfigured(res.configured);
+        setMomoCountries(res.countries);
+      })
+      .catch(() => {});
+  }, [open, config, cloudSession]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !selectedPlanForPay) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, config, cloudSession, onClose]);
+  }, [open, selectedPlanForPay, onClose]);
 
   if (!open) return null;
 
@@ -240,18 +257,12 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
     }
   };
 
-  const handleCheckout = async (planId: string, provider: "stripe" | "cinetpay") => {
-    setCheckoutMsg(null);
+  const handleOpenSebPayForm = (plan: BillingPlan) => {
     if (!cloudSession) {
       onOpenAuth();
       return;
     }
-    try {
-      await cloudApi.startCheckout(planId, provider, provider === "stripe" ? "EUR" : "XAF");
-      setCheckoutMsg(t("aiSettings.checkoutInit"));
-    } catch (e) {
-      setCheckoutMsg(e instanceof Error ? e.message : "Paiement indisponible pour le moment.");
-    }
+    setSelectedPlanForPay(plan);
   };
 
   const handleSaveAi = () => {
@@ -260,12 +271,13 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-    >
+    <>
+      <div
+        className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+        role="dialog"
+        aria-modal="true"
+        onClick={onClose}
+      >
       <div
         className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border shadow-2xl"
         style={{
@@ -694,28 +706,17 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                               </p>
                             </div>
                             {plan.id !== "free" && cloudQuota?.plan_id !== plan.id && (
-                              <div className="mt-3 flex flex-wrap gap-1.5">
+                              <div className="mt-3">
                                 <button
                                   type="button"
-                                  onClick={() => handleCheckout(plan.id, "stripe")}
-                                  className="h-8 flex-1 rounded-lg px-2.5 text-[11px] font-bold"
+                                  onClick={() => handleOpenSebPayForm(plan)}
+                                  className="h-9 w-full rounded-xl px-3 text-xs font-bold transition-opacity hover:opacity-90"
                                   style={{
                                     backgroundColor: "var(--inverse-bg)",
                                     color: "var(--inverse-fg)",
                                   }}
                                 >
-                                  Carte (Stripe)
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCheckout(plan.id, "cinetpay")}
-                                  className="h-8 flex-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:bg-white/10"
-                                  style={{
-                                    borderColor: "var(--border-subtle)",
-                                    color: "var(--text-primary)",
-                                  }}
-                                >
-                                  Mobile Money
+                                  {t("billing.subscribeMomo")}
                                 </button>
                               </div>
                             )}
@@ -731,11 +732,6 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                           </div>
                         ))}
                       </div>
-                      {checkoutMsg && (
-                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                          {checkoutMsg}
-                        </p>
-                      )}
                     </div>
                   )}
 
@@ -1090,6 +1086,20 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+      </div>
+
+      {cloudSession && (
+        <PaymentModal
+          open={Boolean(selectedPlanForPay)}
+          plan={selectedPlanForPay}
+          user={cloudSession.user}
+          countries={momoCountries}
+          configured={momoConfigured}
+          onUserUpdated={onUserUpdated}
+          onQuotaUpdated={onQuotaUpdated}
+          onClose={() => setSelectedPlanForPay(null)}
+        />
+      )}
+    </>
   );
 };

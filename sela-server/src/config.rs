@@ -39,6 +39,10 @@ pub struct Config {
     pub stripe_secret_key: String,
     pub stripe_webhook_secret: String,
     pub mobile_money_webhook_secret: String,
+    pub sebpay_public_key: String,
+    pub sebpay_secret_key: String,
+    pub sebpay_base_url: String,
+    pub sebpay_countries: Vec<String>,
     pub ai_tiers: Vec<AiTierConfig>,
 }
 
@@ -87,6 +91,21 @@ impl Config {
         let mobile_money_webhook_secret =
             env::var("MOBILE_MONEY_WEBHOOK_SECRET").unwrap_or_default();
 
+        let sebpay_public_key = env::var("SEBPAY_PUBLIC_KEY").unwrap_or_default();
+        let sebpay_secret_key = env::var("SEBPAY_SECRET_KEY").unwrap_or_default();
+        let sebpay_base_url = env::var("SEBPAY_BASE")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "https://newapi.sebpay.bj/api/v1".to_string())
+            .trim_end_matches('/')
+            .to_string();
+        let sebpay_countries: Vec<String> = env::var("SEBPAY_COUNTRIES")
+            .unwrap_or_default()
+            .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+            .map(|s| s.trim().to_ascii_uppercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+
         let ai_tiers = vec![
             load_tier(
                 "fast",
@@ -130,6 +149,10 @@ impl Config {
             stripe_secret_key,
             stripe_webhook_secret,
             mobile_money_webhook_secret,
+            sebpay_public_key,
+            sebpay_secret_key,
+            sebpay_base_url,
+            sebpay_countries,
             ai_tiers,
         })
     }
