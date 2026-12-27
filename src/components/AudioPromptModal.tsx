@@ -19,6 +19,7 @@ interface AudioPromptModalProps {
   hasLsg1910: boolean;
   onDownloadAndPlay: (bookNr: number, chapter: number, startVerse?: number) => Promise<void>;
   onStreamNow: (startVerse?: number) => void;
+  onSwitchToOnlineAndPlay?: (startVerse?: number) => void;
   onSwitchToLsgAndPlay: (startVerse?: number) => void;
   onOpenOfflineManager: () => void;
   onClose: () => void;
@@ -29,6 +30,7 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
   hasLsg1910,
   onDownloadAndPlay,
   onStreamNow,
+  onSwitchToOnlineAndPlay,
   onSwitchToLsgAndPlay,
   onOpenOfflineManager,
   onClose,
@@ -208,12 +210,12 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
               <button
                 type="button"
                 disabled={downloading}
-                onClick={() => onStreamNow(state.startVerse)}
-                className="mt-1 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-medium transition-colors hover:bg-white/5 disabled:opacity-50"
-                style={{ color: "var(--text-secondary)" }}
+                onClick={() => (onSwitchToOnlineAndPlay ?? onStreamNow)(state.startVerse)}
+                className="mt-1 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors hover:bg-white/5 disabled:opacity-50"
+                style={{ color: "var(--blue)" }}
               >
                 <Play className="h-3 w-3" />
-                <span>{t("audioPrompt.streamAnyway")}</span>
+                <span>Passer en mode En ligne et écouter</span>
               </button>
             </div>
           ) : (

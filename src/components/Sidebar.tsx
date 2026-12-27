@@ -372,18 +372,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   : "h-10 px-3 text-[13px] font-medium"
               }`}
               style={{ color: "var(--text-nav)" }}
-              title={`Audio hors-ligne (${downloadedAudioCount} chapitres)`}
+              title={`Audio (${settings.audioMode === "online" ? "En ligne" : "Hors-ligne"} • ${downloadedAudioCount} chapitres en local)`}
             >
               <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
                 <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
-                <span className="truncate">{collapsed ? t("nav.audioShort") : t("nav.offlineAudio")}</span>
+                <span className="truncate">{collapsed ? t("nav.audioShort") : "Audio"}</span>
               </span>
-              {!collapsed && downloadedAudioCount > 0 && (
+              {!collapsed && (
                 <span
                   className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                  style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+                  style={{
+                    backgroundColor:
+                      settings.audioMode === "online" ? "var(--blue-soft)" : "var(--green-soft)",
+                    color: settings.audioMode === "online" ? "var(--blue)" : "var(--green)",
+                  }}
                 >
-                  {downloadedAudioCount}
+                  {settings.audioMode === "online"
+                    ? "En ligne"
+                    : downloadedAudioCount > 0
+                      ? downloadedAudioCount
+                      : "Local"}
                 </span>
               )}
             </button>
@@ -792,6 +800,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* Mode audio (Desktop & Mobile uniquement) */}
+              {!isWeb && (
+                <div
+                  className="border-t pt-3"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <div
+                    className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Mode audio
+                  </div>
+                  <div
+                    className="grid grid-cols-2 rounded-full p-1"
+                    style={{ backgroundColor: "var(--bg-secondary)" }}
+                  >
+                    {(
+                      [
+                        { id: "online", label: "En ligne" },
+                        { id: "offline", label: "Hors-ligne" },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ audioMode: m.id })}
+                        className="h-8 rounded-full text-xs font-semibold transition-all"
+                        style={{
+                          backgroundColor:
+                            settings.audioMode === m.id ? "var(--inverse-bg-pure)" : "transparent",
+                          color:
+                            settings.audioMode === m.id ? "var(--inverse-fg)" : "var(--text-primary)",
+                        }}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Récentes */}
               {recents.length > 0 && (

@@ -3,23 +3,29 @@ import {
   CheckCircle2,
   Download,
   FolderInput,
+  HardDrive,
   HardDriveDownload,
   Loader2,
   Square,
   Trash2,
+  Wifi,
   X,
 } from "lucide-react";
 import { api, formatBytes } from "../lib/api";
-import { AudioStatsResponse, DownloadState } from "../lib/types";
+import { AudioMode, AudioStatsResponse, DownloadState } from "../lib/types";
 
 interface OfflineManagerModalProps {
   open: boolean;
+  audioMode: AudioMode;
+  onChangeAudioMode: (mode: AudioMode) => void;
   onAudioChanged: () => void;
   onClose: () => void;
 }
 
 export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
   open,
+  audioMode,
+  onChangeAudioMode,
   onAudioChanged,
   onClose,
 }) => {
@@ -184,7 +190,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
         >
           <div className="flex items-center gap-2">
             <HardDriveDownload className="h-5 w-5" style={{ color: "var(--green)" }} />
-            <h2 className="text-base font-bold">Audio hors-ligne</h2>
+            <h2 className="text-base font-bold">Audio (En ligne &amp; Hors-ligne)</h2>
           </div>
           <button
             type="button"
@@ -198,6 +204,55 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {/* Choix du mode de lecture audio */}
+          <div
+            className="rounded-2xl border p-4 space-y-2.5"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+              Mode de lecture audio
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => onChangeAudioMode("online")}
+                className="flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors"
+                style={{
+                  backgroundColor: audioMode === "online" ? "var(--blue-soft)" : "var(--bg-elevated)",
+                  borderColor: audioMode === "online" ? "var(--blue)" : "var(--border-subtle)",
+                }}
+              >
+                <span className="flex items-center gap-2 text-sm font-bold" style={{ color: audioMode === "online" ? "var(--blue)" : "var(--text-primary)" }}>
+                  <Wifi className="h-4 w-4 shrink-0" />
+                  <span>En ligne</span>
+                </span>
+                <span className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
+                  Écoute instantanée depuis le serveur Sela (0 Mo stocké)
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeAudioMode("offline")}
+                className="flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors"
+                style={{
+                  backgroundColor: audioMode === "offline" ? "var(--green-soft)" : "var(--bg-elevated)",
+                  borderColor: audioMode === "offline" ? "var(--green)" : "var(--border-subtle)",
+                }}
+              >
+                <span className="flex items-center gap-2 text-sm font-bold" style={{ color: audioMode === "offline" ? "var(--green)" : "var(--text-primary)" }}>
+                  <HardDrive className="h-4 w-4 shrink-0" />
+                  <span>Hors-ligne</span>
+                </span>
+                <span className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
+                  Télécharge les chapitres en local pour écouter sans internet
+                </span>
+              </button>
+            </div>
+          </div>
+
           {/* Résumé global */}
           <div
             className="rounded-2xl border p-4"
@@ -215,13 +270,12 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                 </div>
                 <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
                   {stats
-                    ? `${formatBytes(stats.total_bytes_local)} utilisés • ${stats.source_label}`
+                    ? `${formatBytes(stats.total_bytes_local)} utilisés • Serveur Sela`
                     : ""}
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                  Audio 100 % optionnel (0 Mo embarqué par défaut) : écoutez en streaming ou
-                  téléchargez seulement les livres souhaités selon votre stockage (~200 Mo NT, ~880 Mo
-                  Bible complète).
+                  Téléchargements directs depuis le serveur Sela (https://sela.wdmanager.store).
+                  Tu peux choisir d&apos;écouter en ligne ou de sauvegarder les livres voulus en local.
                 </p>
               </div>
               {stats && !progress?.active && (

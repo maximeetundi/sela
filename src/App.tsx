@@ -74,6 +74,9 @@ function parseSettings(prefs: Record<string, string>): Partial<ReaderSettings> {
   if (prefs.layout === "paragraph" || prefs.layout === "verses") out.layout = prefs.layout;
   if (prefs.showVerseNumbers) out.showVerseNumbers = prefs.showVerseNumbers !== "false";
   if (prefs.autoAdvanceAudio) out.autoAdvanceAudio = prefs.autoAdvanceAudio === "true";
+  if (prefs.audioMode === "online" || prefs.audioMode === "offline") {
+    out.audioMode = prefs.audioMode;
+  }
   if (prefs.playbackRate) {
     const n = Number(prefs.playbackRate);
     if (Number.isFinite(n) && n >= 0.5 && n <= 3.5) out.playbackRate = n;
@@ -1379,13 +1382,19 @@ export default function App() {
         openAudioPromptForCurrent("unavailable", verseNum);
         return;
       }
-      if (!isWebRuntime() && !chapter?.audio?.downloaded) {
+      if (!isWebRuntime() && settings.audioMode === "offline" && !chapter?.audio?.downloaded) {
         openAudioPromptForCurrent("download_needed", verseNum);
         return;
       }
       startAudioPlaybackNow(verseNum);
     },
-    [currentVersion, chapter?.audio?.downloaded, openAudioPromptForCurrent, startAudioPlaybackNow],
+    [
+      currentVersion,
+      settings.audioMode,
+      chapter?.audio?.downloaded,
+      openAudioPromptForCurrent,
+      startAudioPlaybackNow,
+    ],
   );
 
   const handleToggleAudioHeader = useCallback(() => {
@@ -1394,7 +1403,7 @@ export default function App() {
         openAudioPromptForCurrent("unavailable");
         return;
       }
-      if (!isWebRuntime() && !chapter?.audio?.downloaded) {
+      if (!isWebRuntime() && settings.audioMode === "offline" && !chapter?.audio?.downloaded) {
         openAudioPromptForCurrent("download_needed");
         return;
       }
@@ -1417,6 +1426,7 @@ export default function App() {
     audioMinimized,
     audioPlaying,
     currentVersion,
+    settings.audioMode,
     chapter?.audio?.downloaded,
     openAudioPromptForCurrent,
     startAudioPlaybackNow,
@@ -1438,6 +1448,15 @@ export default function App() {
       startAudioPlaybackNow(startVerse);
     },
     [startAudioPlaybackNow],
+  );
+
+  const handleSwitchToOnlineAndPlay = useCallback(
+    (startVerse?: number) => {
+      updateSettings({ audioMode: "online" });
+      setAudioPromptState(null);
+      startAudioPlaybackNow(startVerse);
+    },
+    [updateSettings, startAudioPlaybackNow],
   );
 
   const handleSwitchToLsgAndPlay = useCallback(
@@ -1783,6 +1802,8 @@ export default function App() {
         autoPlaySignal={autoPlaySignal}
         seekVerseRequest={seekVerseRequest}
         autoAdvance={settings.autoAdvanceAudio}
+        audioMode={settings.audioMode}
+        onChangeAudioMode={(audioMode) => updateSettings({ audioMode })}
         playbackRate={settings.playbackRate}
         onChangePlaybackRate={(rate) => updateSettings({ playbackRate: rate })}
         onToggleAutoAdvance={() =>
@@ -1910,6 +1931,8 @@ export default function App() {
 
       <OfflineManagerModal
         open={offlineOpen}
+        audioMode={settings.audioMode}
+        onChangeAudioMode={(audioMode) => updateSettings({ audioMode })}
         onAudioChanged={handleAudioChanged}
         onClose={() => setOfflineOpen(false)}
       />
@@ -1957,6 +1980,7 @@ export default function App() {
         hasLsg1910={versions.some((v) => v.id === "ls1910")}
         onDownloadAndPlay={handleDownloadChapterAndPlay}
         onStreamNow={handleStreamAnyway}
+        onSwitchToOnlineAndPlay={handleSwitchToOnlineAndPlay}
         onSwitchToLsgAndPlay={handleSwitchToLsgAndPlay}
         onOpenOfflineManager={() => setOfflineOpen(true)}
         onClose={() => setAudioPromptState(null)}

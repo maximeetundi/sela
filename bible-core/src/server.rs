@@ -343,7 +343,16 @@ async fn handle_audio_stream(
 
     let local_path = state.db.data_dir.join("audio").join(&info.filename);
     if !info.downloaded || !local_path.is_file() {
-        return Redirect::temporary(&info.remote_url).into_response();
+        if std::env::var("SELA_AUDIO_ORIGIN").ok().as_deref() == Some("1") {
+            return Redirect::temporary(&info.remote_url).into_response();
+        }
+        let vps_url = format!(
+            "{}/api/audio/stream/{}/{}",
+            crate::audio::sela_audio_base_url(),
+            book_nr,
+            chapter
+        );
+        return Redirect::temporary(&vps_url).into_response();
     }
 
     serve_mp3_with_range(&local_path, &headers)

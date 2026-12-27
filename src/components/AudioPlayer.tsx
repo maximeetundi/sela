@@ -13,6 +13,7 @@ import {
   SkipForward,
   Volume2,
   VolumeX,
+  Wifi,
   X,
 } from "lucide-react";
 import { api, formatTime, getAudioStreamUrl, isWebRuntime } from "../lib/api";
@@ -21,7 +22,7 @@ import {
   getVerseSeekTime,
   resolveChapterVerseTimings,
 } from "../lib/audioSync";
-import { AudioInfo, VerseItem, VerseTimestamp } from "../lib/types";
+import { AudioInfo, AudioMode, VerseItem, VerseTimestamp } from "../lib/types";
 
 interface AudioPlayerProps {
   visible: boolean;
@@ -40,6 +41,8 @@ interface AudioPlayerProps {
   autoPlaySignal: number;
   seekVerseRequest: { key: string; verse: number; seq: number } | null;
   autoAdvance: boolean;
+  audioMode: AudioMode;
+  onChangeAudioMode: (mode: AudioMode) => void;
   playbackRate: number;
   onChangePlaybackRate: (rate: number) => void;
   onToggleAutoAdvance: () => void;
@@ -70,6 +73,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   autoPlaySignal,
   seekVerseRequest,
   autoAdvance,
+  audioMode,
+  onChangeAudioMode,
   playbackRate,
   onChangePlaybackRate,
   onToggleAutoAdvance,
@@ -159,7 +164,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       return;
     }
 
-    getAudioStreamUrl(bookNr, chapter).then((url) => {
+    getAudioStreamUrl(bookNr, chapter, {
+      downloaded: Boolean(audio.downloaded),
+      audioMode,
+    }).then((url) => {
       if (!cancelled) {
         setTrackSrc({
           key: trackKey,
@@ -171,7 +179,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [visible, bookNr, chapter, trackKey, audio?.downloaded]);
+  }, [visible, bookNr, chapter, trackKey, audio?.downloaded, audioMode]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = playbackRate;
@@ -472,11 +480,31 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             </button>
           </div>
 
-          {/* Mobile speed, title & close */}
+          {/* Mobile mode, speed, title & close */}
           <div className="flex items-center gap-1.5 sm:hidden">
-            <span className="text-xs font-bold truncate max-w-[115px]">
+            <span className="text-xs font-bold truncate max-w-[96px]">
               {bookName} {chapter}
             </span>
+            {!isWebRuntime() && (
+              <button
+                type="button"
+                onClick={() => onChangeAudioMode(audioMode === "online" ? "offline" : "online")}
+                className="flex h-7 items-center gap-1 rounded-full px-2 text-[10px] font-bold"
+                style={{
+                  backgroundColor:
+                    audioMode === "online" ? "var(--blue-soft)" : "var(--green-soft)",
+                  color: audioMode === "online" ? "var(--blue)" : "var(--green)",
+                }}
+                title="Changer le mode audio (En ligne / Hors-ligne)"
+              >
+                {audioMode === "online" ? (
+                  <Wifi className="h-3 w-3 shrink-0" />
+                ) : (
+                  <HardDrive className="h-3 w-3 shrink-0" />
+                )}
+                <span>{audioMode === "online" ? "En ligne" : "Local"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -528,8 +556,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 ? isWebRuntime()
                   ? "Audio en ligne • Serveur Sela"
                   : audio.downloaded
-                    ? "Audio hors-ligne • Domaine public"
-                    : "Streaming • Serveur Sela"
+                    ? "Audio hors-ligne • Local"
+                    : audioMode === "online"
+                      ? "Mode En ligne • Serveur Sela"
+                      : "Streaming • Serveur Sela"
                 : "Audio non disponible pour le moment"}
               {activeVerseInfo && (
                 <span style={{ color: "var(--accent)" }}>
@@ -608,6 +638,29 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               </div>
             )}
           </div>
+
+          {!isWebRuntime() && (
+            <button
+              type="button"
+              onClick={() => onChangeAudioMode(audioMode === "online" ? "offline" : "online")}
+              className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold transition-colors hover:opacity-90"
+              style={{
+                backgroundColor:
+                  audioMode === "online" ? "var(--blue-soft)" : "var(--green-soft)",
+                color: audioMode === "online" ? "var(--blue)" : "var(--green)",
+              }}
+              title="Basculer entre le mode En ligne et le mode Hors-ligne"
+            >
+              {audioMode === "online" ? (
+                <Wifi className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <HardDrive className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="hidden md:inline">
+                {audioMode === "online" ? "En ligne" : "Hors-ligne"}
+              </span>
+            </button>
+          )}
 
           {!isWebRuntime() &&
             (audio && audio.downloaded ? (

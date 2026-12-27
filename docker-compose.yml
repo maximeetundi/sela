@@ -43,6 +43,7 @@ services:
       DATABASE_URL: postgres://sela:${POSTGRES_PASSWORD:-sela_dev_password}@postgres:5432/sela
       SERVER_PORT: 8080
       BIBLE_DATA_DIR: /app/data
+      SELA_AUDIO_ORIGIN: "1"
     volumes:
       - ./data:/app/data
     ports:

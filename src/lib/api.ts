@@ -208,14 +208,35 @@ async function httpJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 let cachedAudioBaseUrl: string | null = null;
 
-export async function getAudioStreamUrl(bookNr: number, chapter: number): Promise<string> {
-  if (isTauriRuntime()) {
-    if (!cachedAudioBaseUrl) {
-      cachedAudioBaseUrl = await tauriInvoke<string>("get_audio_base_url");
-    }
-    return `${cachedAudioBaseUrl}/api/audio/stream/${bookNr}/${chapter}`;
+function getAudioServerBaseUrl(): string {
+  try {
+    const saved =
+      typeof localStorage !== "undefined" ? localStorage.getItem("sela.cloud.serverUrl") : null;
+    if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+  } catch {
+    // ignore
   }
-  return `/api/audio/stream/${bookNr}/${chapter}`;
+  return "https://sela.wdmanager.store";
+}
+
+export async function getAudioStreamUrl(
+  bookNr: number,
+  chapter: number,
+  options?: { downloaded?: boolean; audioMode?: "online" | "offline" },
+): Promise<string> {
+  if (isWebRuntime()) {
+    return `/api/audio/stream/${bookNr}/${chapter}`;
+  }
+  if (options?.downloaded === true) {
+    if (isTauriRuntime()) {
+      if (!cachedAudioBaseUrl) {
+        cachedAudioBaseUrl = await tauriInvoke<string>("get_audio_base_url");
+      }
+      return `${cachedAudioBaseUrl}/api/audio/stream/${bookNr}/${chapter}`;
+    }
+    return `/api/audio/stream/${bookNr}/${chapter}`;
+  }
+  return `${getAudioServerBaseUrl()}/api/audio/stream/${bookNr}/${chapter}`;
 }
 
 export const api = {

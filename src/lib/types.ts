@@ -164,6 +164,7 @@ export type ThemeMode = "light" | "dark" | "sepia";
 export type ReaderFont = "serif" | "sans";
 export type ReaderLayout = "paragraph" | "verses";
 export type AutoScrollMode = "sync_audio" | "manual";
+export type AudioMode = "online" | "offline";
 
 export interface RecentChapter {
   versionId: string;
@@ -193,6 +194,7 @@ export interface ReaderSettings {
   layout: ReaderLayout;
   showVerseNumbers: boolean;
   autoAdvanceAudio: boolean;
+  audioMode: AudioMode;
   playbackRate: number;
   autoScrollMode: AutoScrollMode;
   autoScrollSpeed: number;
@@ -208,6 +210,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   layout: "paragraph",
   showVerseNumbers: true,
   autoAdvanceAudio: true,
+  audioMode: "online",
   playbackRate: 1,
   autoScrollMode: "sync_audio",
   autoScrollSpeed: 32,
