@@ -254,6 +254,39 @@ impl Database {
             "CREATE INDEX IF NOT EXISTS idx_verse_timestamps_lookup ON verse_timestamps (version_id, book_nr, chapter)",
             [],
         )?;
+        // Purge unique côté client des anciens horodatages v1 ls1910 (calculés sur un enregistrement 2010 différent du VPS).
+        // Cible uniquement les bases clientes héritées (>100 lignes ls1910 sans aucune autre version) pour ne jamais toucher au serveur ni aux tests.
+        if std::env::var("SELA_AUDIO_ORIGIN").is_err() {
+            let purged: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM preferences WHERE key = 'timestamps_v2_purged'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if purged.as_deref() != Some("1") {
+                let ls_count: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM verse_timestamps WHERE version_id = 'ls1910'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                let other_count: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM verse_timestamps WHERE version_id != 'ls1910'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                if ls_count > 100 && other_count == 0 {
+                    conn.execute(
+                        "DELETE FROM verse_timestamps WHERE version_id = 'ls1910'",
+                        [],
+                    )?;
+                }
+                conn.execute(
+                    "INSERT OR REPLACE INTO preferences (key, value) VALUES ('timestamps_v2_purged', '1')",
+                    [],
+                )?;
+            }
+        }
         Ok(())
     }
 

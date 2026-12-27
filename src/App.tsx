@@ -1281,11 +1281,11 @@ export default function App() {
     [chapter?.verse_timestamps],
   );
 
-  // Sur Desktop/Mobile, récupère et met en cache localement les horodatages exacts depuis le serveur Sela
+  // Sur Desktop/Mobile, vérifie une fois par session/chapitre les horodatages exacts v2 sur le serveur Sela
+  // et met à jour le cache local SQLite si des valeurs plus récentes sont disponibles.
   useEffect(() => {
     if (isWebRuntime() || !chapter) return;
     if (!hasServerAudio(chapter.version_id)) return;
-    if (chapter.verse_timestamps && chapter.verse_timestamps.length > 0) return;
 
     const vid = chapter.version_id;
     const bNr = chapter.book_nr;
@@ -1294,11 +1294,21 @@ export default function App() {
     if (fetchedTimestampKeysRef.current.has(key)) return;
     fetchedTimestampKeysRef.current.add(key);
 
+    const localTs = chapter.verse_timestamps ?? [];
     let cancelled = false;
     api
       .fetchRemoteChapterTimestamps(vid, bNr, chNr)
       .then((remoteTs) => {
         if (cancelled || remoteTs.length === 0) return;
+        const same =
+          localTs.length === remoteTs.length &&
+          localTs.every(
+            (t, i) =>
+              t.verse === remoteTs[i].verse &&
+              t.start_ms === remoteTs[i].start_ms &&
+              t.end_ms === remoteTs[i].end_ms,
+          );
+        if (same) return;
         setChapter((prev) =>
           prev &&
           prev.version_id === vid &&
@@ -1329,7 +1339,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [chapter?.version_id, chapter?.book_nr, chapter?.chapter, chapter?.verse_timestamps?.length]);
+  }, [chapter?.version_id, chapter?.book_nr, chapter?.chapter]);
 
   const { manualPaused: autoScrollManualPaused, effectiveSpeed: autoScrollEffectiveSpeed } =
     useAutoScroll({
