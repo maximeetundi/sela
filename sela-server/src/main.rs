@@ -11,7 +11,7 @@ use crate::config::Config;
 use crate::state::AppState;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{HeaderValue, Method};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use sqlx::postgres::PgPoolOptions;
 use std::net::SocketAddr;
@@ -78,6 +78,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/auth/refresh", post(auth::refresh))
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1/auth/me", get(auth::me))
+        .route("/api/v1/auth/profile", put(auth::update_profile))
+        .route("/api/v1/auth/change-pin", post(auth::change_pin))
         .route("/api/v1/ai/models", get(ai_gateway::list_models))
         .route("/api/v1/ai/study", post(ai_gateway::ai_study))
         .route("/api/v1/sync/push", post(sync::push_sync))
@@ -104,8 +106,8 @@ async fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::auth::{
-        generate_otp_code, hash_hmac_hex, hash_pin, issue_access_token, normalize_email,
-        validate_pin, verify_access_token, verify_hmac_hex, verify_pin_hash,
+        generate_otp_code, hash_hmac_hex, hash_pin, issue_access_token, normalize_avatar_color,
+        normalize_email, validate_pin, verify_access_token, verify_hmac_hex, verify_pin_hash,
     };
     use super::state::compute_remaining;
     use uuid::Uuid;
@@ -148,5 +150,13 @@ mod tests {
     fn test_quota_remaining_never_negative() {
         assert_eq!(compute_remaining(150_000, 12_500), 137_500);
         assert_eq!(compute_remaining(150_000, 200_000), 0);
+    }
+
+    #[test]
+    fn test_avatar_color_normalization() {
+        assert_eq!(normalize_avatar_color("#22C55E"), "#22c55e");
+        assert_eq!(normalize_avatar_color("  #f04c59 "), "#f04c59");
+        assert_eq!(normalize_avatar_color("invalid"), "#3b82f6");
+        assert_eq!(normalize_avatar_color("#fff"), "#3b82f6");
     }
 }

@@ -769,3 +769,96 @@ pub async fn me(
     let quota = fetch_user_quota(&state.pool, auth.user_id).await?;
     Ok(Json(MeResponse { user, quota }))
 }
+
+pub fn normalize_avatar_color(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() == 7
+        && trimmed.starts_with('#')
+        && trimmed.bytes().skip(1).all(|b| b.is_ascii_hexdigit())
+    {
+        trimmed.to_ascii_lowercase()
+    } else {
+        "#3b82f6".to_string()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateProfileRequest {
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub avatar_color: String,
+    #[serde(default)]
+    pub bio: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UpdateProfileResponse {
+    pub user: UserPublic,
+}
+
+pub async fn update_profile(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(req): Json<UpdateProfileRequest>,
+) -> Result<Json<UpdateProfileResponse>, AppError> {
+    let display_name = req.display_name.trim().chars().take(80).collect::<String>();
+    let avatar_color = normalize_avatar_color(&req.avatar_color);
+    let bio = req.bio.trim().chars().take(180).collect::<String>();
+
+    sqlx::query(
+        r#"
+        UPDATE users
+        SET display_name = $1, avatar_color = $2, bio = $3, updated_at = NOW()
+        WHERE id = $4
+        "#,
+    )
+    .bind(&display_name)
+    .bind(&avatar_color)
+    .bind(&bio)
+    .bind(auth.user_id)
+    .execute(&state.pool)
+    .await?;
+
+    let user = fetch_user_public(&state.pool, auth.user_id).await?;
+    Ok(Json(UpdateProfileResponse { user }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ChangePinRequest {
+    pub current_pin: String,
+    pub new_pin: String,
+}
+
+pub async fn change_pin(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(req): Json<ChangePinRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let current_pin = validate_pin(&req.current_pin)?;
+    let new_pin = validate_pin(&req.new_pin)?;
+
+    let pin_hash: String = sqlx::query_scalar("SELECT pin_hash FROM users WHERE id = $1")
+        .bind(auth.user_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::unauthorized("Utilisateur introuvable."))?;
+
+    if !verify_pin_hash(current_pin, &pin_hash) {
+        return Err(AppError::unauthorized("Code PIN actuel incorrect."));
+    }
+
+    let next_hash = hash_pin(new_pin)?;
+    sqlx::query(
+        "UPDATE users SET pin_hash = $1, failed_pin_attempts = 0, locked_until = NULL, updated_at = NOW() WHERE id = $2",
+    )
+    .bind(&next_hash)
+    .bind(auth.user_id)
+    .execute(&state.pool)
+    .await?;
+
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "message": "Code PIN mis à jour avec succès."
+    })))
+}

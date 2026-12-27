@@ -349,3 +349,94 @@ input[type="range"].audio-range::-moz-range-thumb {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Fallback global `gap` pour anciens Android WebView (< Chrome 84) */
+html.no-flex-gap .flex:not(.flex-col).gap-1 > * + *,
+html.no-flex-gap .inline-flex:not(.flex-col).gap-1 > * + * {
+  margin-left: 0.25rem;
+}
+html.no-flex-gap .flex:not(.flex-col).gap-1\.5 > * + *,
+html.no-flex-gap .inline-flex:not(.flex-col).gap-1\.5 > * + * {
+  margin-left: 0.375rem;
+}
+html.no-flex-gap .flex:not(.flex-col).gap-2 > * + *,
+html.no-flex-gap .inline-flex:not(.flex-col).gap-2 > * + * {
+  margin-left: 0.5rem;
+}
+html.no-flex-gap .flex:not(.flex-col).gap-2\.5 > * + *,
+html.no-flex-gap .inline-flex:not(.flex-col).gap-2\.5 > * + * {
+  margin-left: 0.625rem;
+}
+html.no-flex-gap .flex:not(.flex-col).gap-3 > * + *,
+html.no-flex-gap .inline-flex:not(.flex-col).gap-3 > * + * {
+  margin-left: 0.75rem;
+}
+html.no-flex-gap .flex:not(.flex-col).gap-4 > * + *,
+html.no-flex-gap .inline-flex:not(.flex-col).gap-4 > * + * {
+  margin-left: 1rem;
+}
+html.no-flex-gap .flex:not(.flex-col).gap-5 > * + *,
+html.no-flex-gap .inline-flex:not(.flex-col).gap-5 > * + * {
+  margin-left: 1.25rem;
+}
+
+html.no-flex-gap[dir="rtl"] .flex:not(.flex-col).gap-1 > * + *,
+html.no-flex-gap[dir="rtl"] .inline-flex:not(.flex-col).gap-1 > * + * {
+  margin-left: 0;
+  margin-right: 0.25rem;
+}
+html.no-flex-gap[dir="rtl"] .flex:not(.flex-col).gap-1\.5 > * + *,
+html.no-flex-gap[dir="rtl"] .inline-flex:not(.flex-col).gap-1\.5 > * + * {
+  margin-left: 0;
+  margin-right: 0.375rem;
+}
+html.no-flex-gap[dir="rtl"] .flex:not(.flex-col).gap-2 > * + *,
+html.no-flex-gap[dir="rtl"] .inline-flex:not(.flex-col).gap-2 > * + * {
+  margin-left: 0;
+  margin-right: 0.5rem;
+}
+html.no-flex-gap[dir="rtl"] .flex:not(.flex-col).gap-2\.5 > * + *,
+html.no-flex-gap[dir="rtl"] .inline-flex:not(.flex-col).gap-2\.5 > * + * {
+  margin-left: 0;
+  margin-right: 0.625rem;
+}
+html.no-flex-gap[dir="rtl"] .flex:not(.flex-col).gap-3 > * + *,
+html.no-flex-gap[dir="rtl"] .inline-flex:not(.flex-col).gap-3 > * + * {
+  margin-left: 0;
+  margin-right: 0.75rem;
+}
+html.no-flex-gap[dir="rtl"] .flex:not(.flex-col).gap-4 > * + *,
+html.no-flex-gap[dir="rtl"] .inline-flex:not(.flex-col).gap-4 > * + * {
+  margin-left: 0;
+  margin-right: 1rem;
+}
+html.no-flex-gap[dir="rtl"] .flex:not(.flex-col).gap-5 > * + *,
+html.no-flex-gap[dir="rtl"] .inline-flex:not(.flex-col).gap-5 > * + * {
+  margin-left: 0;
+  margin-right: 1.25rem;
+}
+
+html.no-flex-gap .flex.flex-col.gap-0\.5 > * + * {
+  margin-top: 0.125rem;
+}
+html.no-flex-gap .flex.flex-col.gap-1 > * + * {
+  margin-top: 0.25rem;
+}
+html.no-flex-gap .flex.flex-col.gap-1\.5 > * + * {
+  margin-top: 0.375rem;
+}
+html.no-flex-gap .flex.flex-col.gap-2 > * + * {
+  margin-top: 0.5rem;
+}
+html.no-flex-gap .flex.flex-col.gap-2\.5 > * + * {
+  margin-top: 0.625rem;
+}
+html.no-flex-gap .flex.flex-col.gap-3 > * + * {
+  margin-top: 0.75rem;
+}
+html.no-flex-gap .flex.flex-col.gap-4 > * + * {
+  margin-top: 1rem;
+}
+html.no-flex-gap .flex.flex-wrap > * {
+  margin-bottom: 0.375rem;
+}

@@ -32,6 +32,8 @@ pub struct UserPublic {
     pub id: Uuid,
     pub email: String,
     pub display_name: String,
+    pub avatar_color: String,
+    pub bio: String,
     pub plan_id: String,
     pub plan_name: String,
     pub plan_expires_at: Option<DateTime<Utc>>,
@@ -179,6 +181,8 @@ pub async fn fetch_user_public(pool: &PgPool, user_id: Uuid) -> Result<UserPubli
         id: Uuid,
         email: String,
         display_name: String,
+        avatar_color: String,
+        bio: String,
         plan_expires_at: Option<DateTime<Utc>>,
         created_at: DateTime<Utc>,
         last_login_at: Option<DateTime<Utc>>,
@@ -186,7 +190,7 @@ pub async fn fetch_user_public(pool: &PgPool, user_id: Uuid) -> Result<UserPubli
 
     let row: Row = sqlx::query_as(
         r#"
-        SELECT id, email, display_name, plan_expires_at, created_at, last_login_at
+        SELECT id, email, display_name, avatar_color, bio, plan_expires_at, created_at, last_login_at
         FROM users
         WHERE id = $1
         "#,
@@ -202,6 +206,8 @@ pub async fn fetch_user_public(pool: &PgPool, user_id: Uuid) -> Result<UserPubli
         id: row.id,
         email: row.email,
         display_name: row.display_name,
+        avatar_color: row.avatar_color,
+        bio: row.bio,
         plan_id: plan.id,
         plan_name: plan.name,
         plan_expires_at: row.plan_expires_at,

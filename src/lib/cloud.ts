@@ -19,6 +19,8 @@ export interface CloudUser {
   id: string;
   email: string;
   display_name: string;
+  avatar_color?: string;
+  bio?: string;
   plan_id: string;
   plan_name: string;
   plan_expires_at: string | null;
@@ -405,6 +407,32 @@ export const cloudApi = {
       saveStoredSession({ ...existing, user: data.user }, data.quota);
     }
     return data;
+  },
+
+  async updateProfile(payload: {
+    display_name: string;
+    avatar_color: string;
+    bio: string;
+  }): Promise<CloudUser> {
+    const data = await cloudFetch<{ user: CloudUser }>("/api/v1/auth/profile", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    const existing = loadStoredSession();
+    if (existing) {
+      saveStoredSession({ ...existing, user: data.user });
+    }
+    return data.user;
+  },
+
+  changePin(payload: { current_pin: string; new_pin: string }): Promise<{
+    ok: boolean;
+    message: string;
+  }> {
+    return cloudFetch("/api/v1/auth/change-pin", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 
   async logout(): Promise<void> {

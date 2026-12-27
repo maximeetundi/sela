@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Cloud,
   Crown,
+  KeyRound,
   Loader2,
   LogIn,
   LogOut,
@@ -13,6 +14,7 @@ import {
   Server,
   ShieldCheck,
   Sparkles,
+  User,
   X,
 } from "lucide-react";
 import {
@@ -26,11 +28,33 @@ import {
   cloudApi,
   CloudQuota,
   CloudSession,
+  CloudUser,
   getCloudServerUrl,
   getLastSyncAt,
   ServerAiModelTier,
   setCloudServerUrl,
 } from "../lib/cloud";
+
+const AVATAR_COLORS = [
+  "#3b82f6",
+  "#22c55e",
+  "#f04c59",
+  "#a855f7",
+  "#f59e0b",
+  "#06b6d4",
+  "#ec4899",
+  "#64748b",
+];
+
+function getUserInitials(displayName: string, email: string): string {
+  const source = (displayName || email || "U").trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  const clean = source.replace(/[^a-zA-Z0-9À-ÿ]/g, "");
+  return (clean.slice(0, 2) || "U").toUpperCase();
+}
 
 interface AiSettingsModalProps {
   open: boolean;
@@ -41,6 +65,7 @@ interface AiSettingsModalProps {
   onSyncNow: () => void;
   onOpenAuth: () => void;
   onLogout: () => void;
+  onUserUpdated?: (user: CloudUser) => void;
   onSaveConfig: (next: AiConfig) => void;
   onClose: () => void;
 }
@@ -58,9 +83,11 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   onSyncNow,
   onOpenAuth,
   onLogout,
+  onUserUpdated,
   onSaveConfig,
   onClose,
 }) => {
+  const [tab, setTab] = useState<"account" | "ai">("account");
   const [draft, setDraft] = useState<AiConfig>(config);
   const [models, setModels] = useState<ServerAiModelTier[]>([]);
   const [plans, setPlans] = useState<BillingPlan[]>([]);
@@ -71,12 +98,39 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   const [checkingServer, setCheckingServer] = useState(false);
   const [checkoutMsg, setCheckoutMsg] = useState<string | null>(null);
 
+  // Personnalisation profil
+  const [displayName, setDisplayName] = useState("");
+  const [avatarColor, setAvatarColor] = useState("#3b82f6");
+  const [bio, setBio] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  // Modification PIN
+  const [showPinForm, setShowPinForm] = useState(false);
+  const [currentPin, setCurrentPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [savingPin, setSavingPin] = useState(false);
+  const [pinFeedback, setPinFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
   useEffect(() => {
     if (!open) return;
     setDraft({ ...config });
     setServerUrl(getCloudServerUrl());
     setServerMsg(null);
     setCheckoutMsg(null);
+    setProfileFeedback(null);
+    setPinFeedback(null);
+    setShowPinForm(false);
+    setCurrentPin("");
+    setNewPin("");
+    setConfirmPin("");
+
+    if (cloudSession?.user) {
+      setDisplayName(cloudSession.user.display_name || "");
+      setAvatarColor(cloudSession.user.avatar_color || "#3b82f6");
+      setBio(cloudSession.user.bio || "");
+    }
 
     cloudApi
       .getAiModels()
@@ -114,6 +168,59 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   const pct = Math.min(100, Math.round((usedTokens / Math.max(1, limitTokens)) * 100));
   const lastSync = getLastSyncAt();
 
+  const handleSaveProfile = async () => {
+    if (!cloudSession) return;
+    setSavingProfile(true);
+    setProfileFeedback(null);
+    try {
+      const updated = await cloudApi.updateProfile({
+        display_name: displayName.trim(),
+        avatar_color: avatarColor,
+        bio: bio.trim(),
+      });
+      onUserUpdated?.(updated);
+      setProfileFeedback({ ok: true, msg: "Profil enregistré !" });
+    } catch (e) {
+      setProfileFeedback({
+        ok: false,
+        msg: e instanceof Error ? e.message : "Impossible de mettre à jour le profil.",
+      });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleChangePin = async () => {
+    setPinFeedback(null);
+    if (!/^\d{5}$/.test(currentPin)) {
+      setPinFeedback({ ok: false, msg: "Le code PIN actuel doit contenir 5 chiffres." });
+      return;
+    }
+    if (!/^\d{5}$/.test(newPin)) {
+      setPinFeedback({ ok: false, msg: "Le nouveau code PIN doit contenir 5 chiffres." });
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setPinFeedback({ ok: false, msg: "Les deux nouveaux codes PIN ne correspondent pas." });
+      return;
+    }
+    setSavingPin(true);
+    try {
+      const res = await cloudApi.changePin({ current_pin: currentPin, new_pin: newPin });
+      setPinFeedback({ ok: true, msg: res.message || "Code PIN mis à jour." });
+      setCurrentPin("");
+      setNewPin("");
+      setConfirmPin("");
+    } catch (e) {
+      setPinFeedback({
+        ok: false,
+        msg: e instanceof Error ? e.message : "Impossible de modifier le code PIN.",
+      });
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
   const handleCheckServer = async () => {
     setCheckingServer(true);
     setServerMsg(null);
@@ -145,8 +252,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
     }
   };
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAi = () => {
     onSaveConfig(draft);
     onClose();
   };
@@ -158,8 +264,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
       aria-modal="true"
       onClick={onClose}
     >
-      <form
-        onSubmit={handleSave}
+      <div
         className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border shadow-2xl"
         style={{
           backgroundColor: "var(--bg-elevated)",
@@ -167,23 +272,30 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* En-tête */}
         <div
           className="flex shrink-0 items-center justify-between border-b px-5 py-4"
           style={{ borderColor: "var(--border-subtle)" }}
         >
           <div className="flex items-center gap-2.5">
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-xl"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
               style={{ backgroundColor: "var(--blue-soft)", color: "var(--blue)" }}
             >
-              <Sparkles className="h-4.5 w-4.5" />
+              {tab === "account" ? (
+                <User className="h-[18px] w-[18px]" />
+              ) : (
+                <Sparkles className="h-[18px] w-[18px]" />
+              )}
             </span>
             <div>
               <h2 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                Compte, IA &amp; Synchronisation
+                {tab === "account" ? "Mon compte & Profil" : "Assistant IA"}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Modèles IA gérés côté serveur • aucune clé API requise
+                {tab === "account"
+                  ? "Personnalisation, quota & synchronisation cloud"
+                  : "Modèles gérés côté serveur • aucune clé API requise"}
               </p>
             </div>
           </div>
@@ -198,417 +310,753 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {/* Carte Compte & Quota de tokens */}
+        {/* Onglets segmentés */}
+        <div
+          className="shrink-0 border-b px-5 py-2.5"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
           <div
-            className="rounded-2xl border p-4"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              borderColor: "var(--border-subtle)",
-            }}
+            className="grid grid-cols-2 gap-1 rounded-full p-1"
+            style={{ backgroundColor: "var(--bg-secondary)" }}
           >
-            {cloudSession ? (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: "var(--green)" }} />
-                      <span
-                        className="truncate text-sm font-bold"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        {cloudSession.user.display_name || cloudSession.user.email}
-                      </span>
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
+            <button
+              type="button"
+              onClick={() => setTab("account")}
+              className="flex h-8 items-center justify-center gap-2 rounded-full text-xs font-bold transition-all"
+              style={{
+                backgroundColor: tab === "account" ? "var(--inverse-bg-pure)" : "transparent",
+                color: tab === "account" ? "var(--inverse-fg)" : "var(--text-secondary)",
+              }}
+            >
+              <User className="h-3.5 w-3.5 shrink-0" />
+              <span>Mon compte</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("ai")}
+              className="flex h-8 items-center justify-center gap-2 rounded-full text-xs font-bold transition-all"
+              style={{
+                backgroundColor: tab === "ai" ? "var(--inverse-bg-pure)" : "transparent",
+                color: tab === "ai" ? "var(--inverse-fg)" : "var(--text-secondary)",
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span>Assistant IA</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Contenu */}
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          {tab === "account" ? (
+            <>
+              {cloudSession ? (
+                <>
+                  {/* Carte Personnalisation du Profil */}
+                  <div
+                    className="space-y-4 rounded-2xl border p-4"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-extrabold text-white shadow-md"
+                          style={{ backgroundColor: avatarColor || "#3b82f6" }}
+                        >
+                          {getUserInitials(displayName, cloudSession.user.email)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="truncate text-sm font-bold"
+                              style={{ color: "var(--text-primary)" }}
+                            >
+                              {displayName.trim() || cloudSession.user.email}
+                            </span>
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
+                              style={{
+                                backgroundColor:
+                                  cloudQuota?.plan_id === "pro"
+                                    ? "var(--accent-soft)"
+                                    : "var(--blue-soft)",
+                                color:
+                                  cloudQuota?.plan_id === "pro" ? "var(--accent)" : "var(--blue)",
+                              }}
+                            >
+                              {cloudQuota?.plan_name || cloudSession.user.plan_name || "Gratuit"}
+                            </span>
+                          </div>
+                          <p
+                            className="mt-0.5 truncate text-xs"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            {cloudSession.user.email}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onLogout}
+                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold hover:bg-white/10"
                         style={{
-                          backgroundColor:
-                            cloudQuota?.plan_id === "pro" ? "var(--accent-soft)" : "var(--blue-soft)",
-                          color: cloudQuota?.plan_id === "pro" ? "var(--accent)" : "var(--blue)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-secondary)",
                         }}
                       >
-                        {cloudQuota?.plan_name || cloudSession.user.plan_name || "Gratuit"}
-                      </span>
+                        <LogOut className="h-3.5 w-3.5 shrink-0" />
+                        <span>Déconnexion</span>
+                      </button>
                     </div>
-                    <p className="mt-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
-                      {cloudSession.user.email}
+
+                    {/* Choix couleur avatar */}
+                    <div className="space-y-1.5">
+                      <span
+                        className="block text-[11px] font-bold uppercase tracking-wider"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Couleur de l&apos;avatar
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {AVATAR_COLORS.map((hex) => {
+                          const active = avatarColor.toLowerCase() === hex.toLowerCase();
+                          return (
+                            <button
+                              key={hex}
+                              type="button"
+                              onClick={() => setAvatarColor(hex)}
+                              aria-label={`Choisir la couleur ${hex}`}
+                              className="h-7 w-7 rounded-full transition-transform hover:scale-110"
+                              style={{
+                                backgroundColor: hex,
+                                boxShadow: active
+                                  ? "0 0 0 2px var(--bg-secondary), 0 0 0 4px var(--text-primary)"
+                                  : "none",
+                              }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Nom d'affichage */}
+                    <label className="block space-y-1">
+                      <span
+                        className="text-[11px] font-bold uppercase tracking-wider"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Nom d&apos;affichage
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="Ex. Jean Dupont"
+                        className="h-10 w-full rounded-xl border px-3 text-sm outline-none"
+                        style={{
+                          backgroundColor: "var(--bg-canvas)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </label>
+
+                    {/* Bio / Verset favori */}
+                    <label className="block space-y-1">
+                      <span
+                        className="text-[11px] font-bold uppercase tracking-wider"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Bio ou verset favori
+                      </span>
+                      <textarea
+                        rows={2}
+                        maxLength={180}
+                        value={bio}
+                        onChange={(e) => setBio(e.target.value)}
+                        placeholder="Ex. Psaume 23:1 — L'Éternel est mon berger."
+                        className="w-full rounded-xl border p-2.5 text-sm outline-none"
+                        style={{
+                          backgroundColor: "var(--bg-canvas)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </label>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={savingProfile}
+                        onClick={handleSaveProfile}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-bold disabled:opacity-60"
+                        style={{
+                          backgroundColor: "var(--inverse-bg)",
+                          color: "var(--inverse-fg)",
+                        }}
+                      >
+                        {savingProfile ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>Enregistrer le profil</span>
+                      </button>
+                      {profileFeedback && (
+                        <span
+                          className="text-xs font-semibold"
+                          style={{
+                            color: profileFeedback.ok ? "var(--green)" : "var(--accent)",
+                          }}
+                        >
+                          {profileFeedback.msg}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Carte Quota de tokens & Synchro */}
+                  <div
+                    className="space-y-3 rounded-2xl border p-4"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                      <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: "var(--green)" }} />
+                      <span>Quota IA ce mois-ci</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold" style={{ color: "var(--text-body)" }}>
+                          Tokens utilisés
+                        </span>
+                        <span className="font-bold" style={{ color: "var(--text-primary)" }}>
+                          {formatNumber(usedTokens)} / {formatNumber(limitTokens)}
+                        </span>
+                      </div>
+                      <div
+                        className="h-2 w-full overflow-hidden rounded-full"
+                        style={{ backgroundColor: "var(--bg-canvas)" }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: pct >= 90 ? "var(--accent)" : "var(--blue)",
+                          }}
+                        />
+                      </div>
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        <span>
+                          Requêtes aujourd&apos;hui : {cloudQuota?.daily_requests_used ?? 0} /{" "}
+                          {cloudQuota?.daily_requests_limit ?? 40}
+                        </span>
+                        <span>
+                          Restants : {formatNumber(cloudQuota?.monthly_tokens_remaining ?? limitTokens)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={syncing}
+                        onClick={onSyncNow}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:bg-white/10 disabled:opacity-60"
+                        style={{
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        {syncing ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>Synchroniser maintenant</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowPlans((s) => !s)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+                        style={{
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <Crown className="h-3.5 w-3.5 shrink-0" />
+                        <span>Voir les offres</span>
+                      </button>
+                    </div>
+                    {lastSync && (
+                      <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                        Dernière synchro cloud : {new Date(lastSync).toLocaleString("fr-FR")}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Offres / Paiement */}
+                  {showPlans && (
+                    <div className="space-y-2.5">
+                      <div
+                        className="text-xs font-bold uppercase tracking-wider"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Plans disponibles
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        {(plans.length > 0
+                          ? plans
+                          : [
+                              {
+                                id: "free",
+                                name: "Gratuit",
+                                description: "Lecture biblique hors-ligne + 150 000 tokens IA/mois.",
+                                monthly_tokens: 150000,
+                                daily_requests: 40,
+                                rpm_limit: 6,
+                                allowed_tiers: ["fast", "balanced"],
+                                price_eur_cents: 0,
+                                price_xaf: 0,
+                                is_active: true,
+                                sort_order: 0,
+                              },
+                              {
+                                id: "pro",
+                                name: "Sela Plus",
+                                description: "2 000 000 tokens/mois + modèle Approfondi.",
+                                monthly_tokens: 2000000,
+                                daily_requests: 500,
+                                rpm_limit: 30,
+                                allowed_tiers: ["fast", "balanced", "deep"],
+                                price_eur_cents: 499,
+                                price_xaf: 3000,
+                                is_active: true,
+                                sort_order: 1,
+                              },
+                            ]
+                        ).map((plan) => (
+                          <div
+                            key={plan.id}
+                            className="flex flex-col justify-between rounded-2xl border p-3.5"
+                            style={{
+                              backgroundColor: "var(--bg-secondary)",
+                              borderColor:
+                                cloudQuota?.plan_id === plan.id
+                                  ? "var(--green)"
+                                  : "var(--border-subtle)",
+                            }}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className="text-sm font-bold"
+                                  style={{ color: "var(--text-primary)" }}
+                                >
+                                  {plan.name}
+                                </span>
+                                <span
+                                  className="text-xs font-bold"
+                                  style={{ color: "var(--blue)" }}
+                                >
+                                  {plan.price_eur_cents === 0
+                                    ? "0 €"
+                                    : `${(plan.price_eur_cents / 100).toFixed(2)} € / ${formatNumber(plan.price_xaf)} FCFA`}
+                                </span>
+                              </div>
+                              <p
+                                className="mt-1 text-xs"
+                                style={{ color: "var(--text-secondary)" }}
+                              >
+                                {plan.description}
+                              </p>
+                              <p
+                                className="mt-2 text-[11px] font-semibold"
+                                style={{ color: "var(--text-muted)" }}
+                              >
+                                {formatNumber(plan.monthly_tokens)} tokens/mois •{" "}
+                                {plan.daily_requests} req/jour
+                              </p>
+                            </div>
+                            {plan.id !== "free" && cloudQuota?.plan_id !== plan.id && (
+                              <div className="mt-3 flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCheckout(plan.id, "stripe")}
+                                  className="h-8 flex-1 rounded-lg px-2.5 text-[11px] font-bold"
+                                  style={{
+                                    backgroundColor: "var(--inverse-bg)",
+                                    color: "var(--inverse-fg)",
+                                  }}
+                                >
+                                  Carte (Stripe)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCheckout(plan.id, "cinetpay")}
+                                  className="h-8 flex-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:bg-white/10"
+                                  style={{
+                                    borderColor: "var(--border-subtle)",
+                                    color: "var(--text-primary)",
+                                  }}
+                                >
+                                  Mobile Money
+                                </button>
+                              </div>
+                            )}
+                            {cloudQuota?.plan_id === plan.id && (
+                              <div
+                                className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold"
+                                style={{ color: "var(--green)" }}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                <span>Plan actif</span>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      {checkoutMsg && (
+                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                          {checkoutMsg}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Changer le code PIN (repliable) */}
+                  <div
+                    className="rounded-2xl border p-4"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPinForm((s) => !s);
+                        setPinFeedback(null);
+                      }}
+                      className="flex w-full items-center justify-between text-xs font-bold"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      <span className="flex items-center gap-2">
+                        <KeyRound className="h-4 w-4 shrink-0" style={{ color: "var(--blue)" }} />
+                        <span>Modifier mon code PIN (5 chiffres)</span>
+                      </span>
+                      {showPinForm ? (
+                        <ChevronUp className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 shrink-0" />
+                      )}
+                    </button>
+                    {showPinForm && (
+                      <div className="mt-3 space-y-2.5">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={5}
+                            value={currentPin}
+                            onChange={(e) =>
+                              setCurrentPin(e.target.value.replace(/\D/g, "").slice(0, 5))
+                            }
+                            placeholder="PIN actuel"
+                            className="h-9 rounded-xl border px-3 text-center text-sm tracking-widest outline-none"
+                            style={{
+                              backgroundColor: "var(--bg-canvas)",
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-primary)",
+                            }}
+                          />
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={5}
+                            value={newPin}
+                            onChange={(e) =>
+                              setNewPin(e.target.value.replace(/\D/g, "").slice(0, 5))
+                            }
+                            placeholder="Nouveau PIN"
+                            className="h-9 rounded-xl border px-3 text-center text-sm tracking-widest outline-none"
+                            style={{
+                              backgroundColor: "var(--bg-canvas)",
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-primary)",
+                            }}
+                          />
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={5}
+                            value={confirmPin}
+                            onChange={(e) =>
+                              setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 5))
+                            }
+                            placeholder="Confirmer"
+                            className="h-9 rounded-xl border px-3 text-center text-sm tracking-widest outline-none"
+                            style={{
+                              backgroundColor: "var(--bg-canvas)",
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-primary)",
+                            }}
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            disabled={savingPin}
+                            onClick={handleChangePin}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold hover:bg-white/10 disabled:opacity-60"
+                            style={{
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            {savingPin && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
+                            <span>Mettre à jour le PIN</span>
+                          </button>
+                          {pinFeedback && (
+                            <span
+                              className="text-xs font-semibold"
+                              style={{
+                                color: pinFeedback.ok ? "var(--green)" : "var(--accent)",
+                              }}
+                            >
+                              {pinFeedback.msg}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div
+                  className="flex flex-col gap-3 rounded-2xl border p-5 sm:flex-row sm:items-center sm:justify-between"
+                  style={{
+                    backgroundColor: "var(--bg-secondary)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <div>
+                    <div
+                      className="flex items-center gap-2 text-sm font-bold"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      <Cloud className="h-4 w-4 shrink-0" style={{ color: "var(--blue)" }} />
+                      <span>Non connecté</span>
+                    </div>
+                    <p
+                      className="mt-1 text-xs leading-relaxed"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Connecte-toi (e-mail + PIN 5 chiffres + OTP) pour personnaliser ton profil,
+                      utiliser l&apos;IA biblique et synchroniser tes notes entre tes appareils.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={onLogout}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold hover:bg-white/10"
+                    onClick={onOpenAuth}
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold"
                     style={{
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-secondary)",
+                      backgroundColor: "var(--inverse-bg)",
+                      color: "var(--inverse-fg)",
                     }}
                   >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Déconnexion
+                    <LogIn className="h-4 w-4 shrink-0" />
+                    <span>Se connecter</span>
                   </button>
                 </div>
-
-                {/* Barre quota tokens */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold" style={{ color: "var(--text-body)" }}>
-                      Quota IA ce mois-ci
-                    </span>
-                    <span className="font-bold" style={{ color: "var(--text-primary)" }}>
-                      {formatNumber(usedTokens)} / {formatNumber(limitTokens)} tokens
-                    </span>
-                  </div>
-                  <div
-                    className="h-2 w-full overflow-hidden rounded-full"
-                    style={{ backgroundColor: "var(--bg-canvas)" }}
-                  >
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: pct >= 90 ? "var(--accent)" : "var(--blue)",
-                      }}
-                    />
-                  </div>
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    <span>
-                      Requêtes aujourd&apos;hui : {cloudQuota?.daily_requests_used ?? 0} /{" "}
-                      {cloudQuota?.daily_requests_limit ?? 40}
-                    </span>
-                    <span>Restants : {formatNumber(cloudQuota?.monthly_tokens_remaining ?? limitTokens)}</span>
-                  </div>
+              )}
+            </>
+          ) : (
+            <>
+              {/* Niveau de modèle géré côté serveur */}
+              <div className="space-y-2">
+                <div
+                  className="text-xs font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Modèle IA (géré par le serveur Sela)
                 </div>
-
-                {/* Actions Synchro & Offres */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={syncing}
-                    onClick={onSyncNow}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:bg-white/10 disabled:opacity-60"
-                    style={{
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    {syncing ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    )}
-                    Synchroniser maintenant
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowPlans((s) => !s)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold"
-                    style={{
-                      backgroundColor: "var(--accent-soft)",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    <Crown className="h-3.5 w-3.5" />
-                    Voir les offres
-                  </button>
+                <div className="space-y-2">
+                  {displayTiers.map((tier) => {
+                    const selected = draft.tier === tier.id;
+                    const locked = tier.requires_upgrade;
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        disabled={locked}
+                        onClick={() => setDraft((prev) => ({ ...prev, tier: tier.id as AiTierId }))}
+                        className="flex w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors disabled:opacity-60"
+                        style={{
+                          backgroundColor: selected ? "var(--blue-soft)" : "var(--bg-secondary)",
+                          borderColor: selected ? "var(--blue)" : "var(--border-subtle)",
+                        }}
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="text-sm font-bold"
+                              style={{ color: "var(--text-primary)" }}
+                            >
+                              {tier.label}
+                            </span>
+                            {locked && (
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                style={{
+                                  backgroundColor: "var(--accent-soft)",
+                                  color: "var(--accent)",
+                                }}
+                              >
+                                Sela Plus
+                              </span>
+                            )}
+                          </div>
+                          <p
+                            className="mt-0.5 text-xs"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            {tier.description}
+                          </p>
+                        </div>
+                        {selected && (
+                          <CheckCircle2
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                            style={{ color: "var(--blue)" }}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
-                {lastSync && (
-                  <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Dernière synchro cloud : {new Date(lastSync).toLocaleString("fr-FR")}
-                  </p>
-                )}
               </div>
-            ) : (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="flex items-center gap-2 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                    <Cloud className="h-4 w-4" style={{ color: "var(--blue)" }} />
-                    Non connecté
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                    Connecte-toi (e-mail + PIN 5 chiffres + OTP) pour utiliser l&apos;IA biblique
-                    gratuite et synchroniser tes notes entre tes appareils.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenAuth}
-                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold"
+
+              {/* Langue de réponse */}
+              <label className="block space-y-1.5">
+                <span
+                  className="text-xs font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Langue des réponses IA
+                </span>
+                <select
+                  value={draft.responseLanguage}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, responseLanguage: e.target.value }))
+                  }
+                  className="h-10 w-full rounded-xl border px-3 text-sm outline-none"
                   style={{
-                    backgroundColor: "var(--inverse-bg)",
-                    color: "var(--inverse-fg)",
+                    backgroundColor: "var(--bg-secondary)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
                   }}
                 >
-                  <LogIn className="h-4 w-4" />
-                  Se connecter
-                </button>
-              </div>
-            )}
-          </div>
+                  {AI_RESPONSE_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-          {/* Offres / Paiement (Stripe + Mobile Money prêts côté serveur) */}
-          {showPlans && (
-            <div className="space-y-2.5">
-              <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                Plans disponibles
-              </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {(plans.length > 0
-                  ? plans
-                  : [
-                      {
-                        id: "free",
-                        name: "Gratuit",
-                        description: "Lecture biblique hors-ligne + 150 000 tokens IA/mois.",
-                        monthly_tokens: 150000,
-                        daily_requests: 40,
-                        rpm_limit: 6,
-                        allowed_tiers: ["fast", "balanced"],
-                        price_eur_cents: 0,
-                        price_xaf: 0,
-                        is_active: true,
-                        sort_order: 0,
-                      },
-                      {
-                        id: "pro",
-                        name: "Sela Plus",
-                        description: "2 000 000 tokens/mois + modèle Approfondi.",
-                        monthly_tokens: 2000000,
-                        daily_requests: 500,
-                        rpm_limit: 30,
-                        allowed_tiers: ["fast", "balanced", "deep"],
-                        price_eur_cents: 499,
-                        price_xaf: 3000,
-                        is_active: true,
-                        sort_order: 1,
-                      },
-                    ]
-                ).map((plan) => (
-                  <div
-                    key={plan.id}
-                    className="flex flex-col justify-between rounded-2xl border p-3.5"
-                    style={{
-                      backgroundColor: "var(--bg-secondary)",
-                      borderColor:
-                        cloudQuota?.plan_id === plan.id ? "var(--green)" : "var(--border-subtle)",
-                    }}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                          {plan.name}
-                        </span>
-                        <span className="text-xs font-bold" style={{ color: "var(--blue)" }}>
-                          {plan.price_eur_cents === 0
-                            ? "0 €"
-                            : `${(plan.price_eur_cents / 100).toFixed(2)} € / ${formatNumber(plan.price_xaf)} FCFA`}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
-                        {plan.description}
-                      </p>
-                      <p className="mt-2 text-[11px] font-semibold" style={{ color: "var(--text-muted)" }}>
-                        {formatNumber(plan.monthly_tokens)} tokens/mois • {plan.daily_requests} req/jour
-                      </p>
-                    </div>
-                    {plan.id !== "free" && cloudQuota?.plan_id !== plan.id && (
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleCheckout(plan.id, "stripe")}
-                          className="h-8 flex-1 rounded-lg px-2.5 text-[11px] font-bold"
-                          style={{
-                            backgroundColor: "var(--inverse-bg)",
-                            color: "var(--inverse-fg)",
-                          }}
-                        >
-                          Carte (Stripe)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCheckout(plan.id, "cinetpay")}
-                          className="h-8 flex-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:bg-white/10"
-                          style={{
-                            borderColor: "var(--border-subtle)",
-                            color: "var(--text-primary)",
-                          }}
-                        >
-                          Mobile Money
-                        </button>
-                      </div>
-                    )}
-                    {cloudQuota?.plan_id === plan.id && (
-                      <div
-                        className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold"
-                        style={{ color: "var(--green)" }}
+              {/* Consignes personnelles */}
+              <label className="block space-y-1.5">
+                <span
+                  className="text-xs font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Préférences d&apos;étude biblique (optionnel)
+                </span>
+                <textarea
+                  rows={3}
+                  value={draft.customInstructions}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, customInstructions: e.target.value }))
+                  }
+                  placeholder="Ex. Privilégie les renvois vers les Évangiles et termine par une courte prière."
+                  className="w-full rounded-xl border p-3 text-sm outline-none"
+                  style={{
+                    backgroundColor: "var(--bg-secondary)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+              </label>
+
+              {/* URL du serveur Sela */}
+              <div className="border-t pt-3" style={{ borderColor: "var(--border-subtle)" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowServerConfig((s) => !s)}
+                  className="flex w-full items-center justify-between text-xs font-semibold"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Server className="h-3.5 w-3.5 shrink-0" />
+                    <span>Serveur Sela (avancé)</span>
+                  </span>
+                  {showServerConfig ? (
+                    <ChevronUp className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 shrink-0" />
+                  )}
+                </button>
+                {showServerConfig && (
+                  <div className="mt-2.5 space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={serverUrl}
+                        onChange={(e) => setServerUrl(e.target.value)}
+                        placeholder="https://sela.wdmanager.store"
+                        className="h-9 flex-1 rounded-xl border px-3 text-xs outline-none"
+                        style={{
+                          backgroundColor: "var(--bg-secondary)",
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={checkingServer}
+                        onClick={handleCheckServer}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:bg-white/10"
+                        style={{
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-primary)",
+                        }}
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Plan actif
-                      </div>
+                        {checkingServer && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
+                        <span>Tester</span>
+                      </button>
+                    </div>
+                    {serverMsg && (
+                      <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                        {serverMsg}
+                      </p>
                     )}
                   </div>
-                ))}
-              </div>
-              {checkoutMsg && (
-                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  {checkoutMsg}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Niveau de modèle géré côté serveur */}
-          <div className="space-y-2">
-            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-              Modèle IA (géré par le serveur Sela)
-            </div>
-            <div className="space-y-2">
-              {displayTiers.map((tier) => {
-                const selected = draft.tier === tier.id;
-                const locked = tier.requires_upgrade;
-                return (
-                  <button
-                    key={tier.id}
-                    type="button"
-                    disabled={locked}
-                    onClick={() => setDraft((prev) => ({ ...prev, tier: tier.id as AiTierId }))}
-                    className="flex w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors disabled:opacity-60"
-                    style={{
-                      backgroundColor: selected ? "var(--blue-soft)" : "var(--bg-secondary)",
-                      borderColor: selected ? "var(--blue)" : "var(--border-subtle)",
-                    }}
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                          {tier.label}
-                        </span>
-                        {locked && (
-                          <span
-                            className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                            style={{
-                              backgroundColor: "var(--accent-soft)",
-                              color: "var(--accent)",
-                            }}
-                          >
-                            Sela Plus
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
-                        {tier.description}
-                      </p>
-                    </div>
-                    {selected && (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--blue)" }} />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Langue de réponse */}
-          <label className="block space-y-1.5">
-            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-              Langue des réponses IA
-            </span>
-            <select
-              value={draft.responseLanguage}
-              onChange={(e) => setDraft((prev) => ({ ...prev, responseLanguage: e.target.value }))}
-              className="h-10 w-full rounded-xl border px-3 text-sm outline-none"
-              style={{
-                backgroundColor: "var(--bg-secondary)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            >
-              {AI_RESPONSE_LANGUAGES.map((lang) => (
-                <option key={lang} value={lang}>
-                  {lang}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {/* Consignes personnelles */}
-          <label className="block space-y-1.5">
-            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-              Préférences d&apos;étude biblique (optionnel)
-            </span>
-            <textarea
-              rows={3}
-              value={draft.customInstructions}
-              onChange={(e) => setDraft((prev) => ({ ...prev, customInstructions: e.target.value }))}
-              placeholder="Ex. Privilégie les renvois vers les Évangiles et termine par une courte prière."
-              className="w-full rounded-xl border p-3 text-sm outline-none"
-              style={{
-                backgroundColor: "var(--bg-secondary)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            />
-          </label>
-
-          {/* URL du serveur Sela (développeur / auto-hébergement uniquement — aucune clé API) */}
-          <div className="border-t pt-3" style={{ borderColor: "var(--border-subtle)" }}>
-            <button
-              type="button"
-              onClick={() => setShowServerConfig((s) => !s)}
-              className="flex w-full items-center justify-between text-xs font-semibold"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <span className="flex items-center gap-1.5">
-                <Server className="h-3.5 w-3.5" />
-                Serveur Sela (avancé)
-              </span>
-              {showServerConfig ? (
-                <ChevronUp className="h-4 w-4" />
-              ) : (
-                <ChevronDown className="h-4 w-4" />
-              )}
-            </button>
-            {showServerConfig && (
-              <div className="mt-2.5 space-y-2">
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={serverUrl}
-                    onChange={(e) => setServerUrl(e.target.value)}
-                    placeholder="https://sela.wdmanager.store"
-                    className="h-9 flex-1 rounded-xl border px-3 text-xs outline-none"
-                    style={{
-                      backgroundColor: "var(--bg-secondary)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-primary)",
-                    }}
-                  />
-                  <button
-                    type="button"
-                    disabled={checkingServer}
-                    onClick={handleCheckServer}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:bg-white/10"
-                    style={{
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    {checkingServer && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Tester
-                  </button>
-                </div>
-                {serverMsg && (
-                  <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    {serverMsg}
-                  </p>
                 )}
               </div>
-            )}
-          </div>
+            </>
+          )}
         </div>
 
+        {/* Pied de modale */}
         <div
           className="flex shrink-0 items-center justify-end gap-2 border-t px-5 py-3.5"
           style={{ borderColor: "var(--border-subtle)" }}
@@ -619,21 +1067,24 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
             className="h-10 rounded-xl px-4 text-xs font-semibold hover:bg-white/10"
             style={{ color: "var(--text-secondary)" }}
           >
-            Annuler
+            Fermer
           </button>
-          <button
-            type="submit"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
-            style={{
-              backgroundColor: "var(--inverse-bg)",
-              color: "var(--inverse-fg)",
-            }}
-          >
-            <Save className="h-3.5 w-3.5" />
-            Enregistrer
-          </button>
+          {tab === "ai" && (
+            <button
+              type="button"
+              onClick={handleSaveAi}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+              style={{
+                backgroundColor: "var(--inverse-bg)",
+                color: "var(--inverse-fg)",
+              }}
+            >
+              <Save className="h-3.5 w-3.5 shrink-0" />
+              <span>Enregistrer</span>
+            </button>
+          )}
         </div>
-      </form>
+      </div>
     </div>
   );
 };

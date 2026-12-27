@@ -16,12 +16,21 @@ import {
   Sparkles,
   Sun,
   Target,
-  UserCheck,
   X,
 } from "lucide-react";
 import { ReaderSettings, RecentChapter } from "../lib/types";
 import { CloudSession } from "../lib/cloud";
 import { useI18n } from "../lib/i18n";
+
+function getUserInitials(displayName: string, email: string): string {
+  const source = (displayName || email || "U").trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  const clean = source.replace(/[^a-zA-Z0-9À-ÿ]/g, "");
+  return (clean.slice(0, 2) || "U").toUpperCase();
+}
 
 interface SidebarProps {
   collapsed: boolean;
@@ -177,6 +186,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation principale */}
         <nav className={`flex flex-col gap-1 ${collapsed ? "px-1.5" : "px-2"}`}>
+          <button
+            type="button"
+            onClick={onOpenAiStudy}
+            className={`flex items-center rounded-xl transition-colors ${
+              activeSection === "ai" ? "font-semibold" : "font-medium hover:bg-white/10"
+            } ${
+              collapsed
+                ? "flex-col justify-center gap-1 py-2 text-[10px]"
+                : "h-10 gap-3 px-3 text-[13px]"
+            }`}
+            style={{
+              backgroundColor: activeSection === "ai" ? "var(--nav-active-bg)" : "transparent",
+              color: "var(--blue)",
+            }}
+            title="Assistant IA (page dédiée)"
+          >
+            <Sparkles className="h-[18px] w-[18px] shrink-0" />
+            <span className="truncate">{collapsed ? t("nav.aiShort") : t("nav.aiAssistant")}</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenHome}
@@ -355,26 +384,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
             )}
           </button>
-
-          <button
-            type="button"
-            onClick={onOpenAiStudy}
-            className={`flex items-center rounded-xl transition-colors ${
-              activeSection === "ai" ? "font-semibold" : "font-medium hover:bg-white/10"
-            } ${
-              collapsed
-                ? "w-full flex-col justify-center gap-1 py-2 text-[10px]"
-                : "h-10 gap-3 px-3 text-[13px]"
-            }`}
-            style={{
-              backgroundColor: activeSection === "ai" ? "var(--nav-active-bg)" : "transparent",
-              color: "var(--blue)",
-            }}
-            title="Assistant IA (page dédiée)"
-          >
-            <Sparkles className="h-[18px] w-[18px] shrink-0" />
-            <span className="truncate">{collapsed ? t("nav.aiShort") : t("nav.aiAssistant")}</span>
-          </button>
         </div>
 
         {/* Compte & synchro + langue de l'interface + version en bas */}
@@ -387,7 +396,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }`}
             style={
               cloudSession
-                ? { color: "var(--green)", backgroundColor: "var(--green-soft)" }
+                ? { color: "var(--text-primary)", backgroundColor: "var(--bg-secondary)" }
                 : { color: "var(--inverse-fg)", backgroundColor: "var(--inverse-bg)" }
             }
             title={
@@ -398,19 +407,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             {collapsed ? (
               cloudSession ? (
-                <UserCheck className="h-[15px] w-[15px]" />
+                <span
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                  style={{ backgroundColor: cloudSession.user.avatar_color || "#3b82f6" }}
+                >
+                  {getUserInitials(cloudSession.user.display_name, cloudSession.user.email)}
+                </span>
               ) : (
                 <LogIn className="h-[15px] w-[15px]" />
               )
             ) : (
               <span className="flex min-w-0 items-center gap-2">
                 {cloudSession ? (
-                  <UserCheck className="h-[15px] w-[15px] shrink-0" />
+                  <span
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                    style={{ backgroundColor: cloudSession.user.avatar_color || "#3b82f6" }}
+                  >
+                    {getUserInitials(cloudSession.user.display_name, cloudSession.user.email)}
+                  </span>
                 ) : (
                   <LogIn className="h-[15px] w-[15px] shrink-0" />
                 )}
                 <span className="truncate">
-                  {cloudSession ? (cloudSession.user.display_name || "Mon compte") : "Se connecter"}
+                  {cloudSession ? (cloudSession.user.display_name || cloudSession.user.email) : "Se connecter"}
                 </span>
               </span>
             )}
@@ -521,6 +540,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
               {/* Navigation */}
               <nav className="flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => run(onOpenAiStudy)}
+                  className={`flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] transition-colors ${
+                    activeSection === "ai" ? "font-semibold" : "font-medium hover:bg-white/10"
+                  }`}
+                  style={{
+                    backgroundColor:
+                      activeSection === "ai" ? "var(--nav-active-bg)" : "transparent",
+                    color: "var(--blue)",
+                  }}
+                >
+                  <Sparkles className="h-[18px] w-[18px] shrink-0" />
+                  <span>{t("nav.aiAssistant")}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => run(onOpenHome)}
@@ -674,21 +708,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => run(onOpenAiStudy)}
-                    className={`flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] transition-colors ${
-                      activeSection === "ai" ? "font-semibold" : "font-medium hover:bg-white/10"
-                    }`}
-                    style={{
-                      backgroundColor:
-                        activeSection === "ai" ? "var(--nav-active-bg)" : "transparent",
-                      color: "var(--blue)",
-                    }}
-                  >
-                    <Sparkles className="h-[18px] w-[18px] shrink-0" />
-                    <span>Assistant IA</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => run(onOpenAiSettings)}
                     className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
                     style={{ color: "var(--text-nav)" }}
@@ -709,19 +728,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => run(onOpenLanguageModal)}
                   className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
                   style={{ color: "var(--text-nav)" }}
+                  title={`${t("nav.uiLanguage")} : ${meta.label}`}
                 >
-                  <span className="flex items-center gap-3">
+                  <span className="flex min-w-0 items-center gap-3">
                     <Globe className="h-[18px] w-[18px] shrink-0" style={{ color: "var(--blue)" }} />
-                    <span>{t("nav.uiLanguage")}</span>
+                    <span className="truncate font-semibold">{meta.label}</span>
                   </span>
                   <span
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold"
                     style={{
                       backgroundColor: "var(--bg-secondary)",
-                      color: "var(--text-primary)",
+                      color: "var(--text-secondary)",
                     }}
                   >
-                    {meta.label}
+                    {meta.short}
                     <ChevronRight className="h-3 w-3 opacity-70" />
                   </span>
                 </button>
@@ -842,8 +862,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 style={
                   cloudSession
                     ? {
-                        backgroundColor: "var(--green-soft)",
-                        color: "var(--green)",
+                        backgroundColor: "var(--bg-secondary)",
+                        color: "var(--text-primary)",
                       }
                     : {
                         backgroundColor: "var(--inverse-bg)",
@@ -852,7 +872,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }
               >
                 {cloudSession ? (
-                  <UserCheck className="h-4 w-4 shrink-0" />
+                  <span
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                    style={{ backgroundColor: cloudSession.user.avatar_color || "#3b82f6" }}
+                  >
+                    {getUserInitials(cloudSession.user.display_name, cloudSession.user.email)}
+                  </span>
                 ) : (
                   <LogIn className="h-4 w-4 shrink-0" />
                 )}
@@ -870,11 +895,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   backgroundColor: "var(--bg-secondary)",
                   color: "var(--text-primary)",
                 }}
+                title={t("topbar.versionsAndLangs")}
               >
-                <Globe className="h-4 w-4 shrink-0" />
-                <span className="truncate">
-                  Versions &amp; langues • {currentVersionShort}
-                </span>
+                <BookOpen className="h-4 w-4 shrink-0" />
+                <span className="truncate">{currentVersionShort}</span>
               </button>
             </div>
           </aside>

@@ -1927,6 +1927,9 @@ export default function App() {
         onSyncNow={handleSyncNow}
         onOpenAuth={() => setAuthModalOpen(true)}
         onLogout={handleLogout}
+        onUserUpdated={(user) =>
+          setCloudSession((prev) => (prev ? { ...prev, user } : prev))
+        }
         onSaveConfig={handleSaveAiConfig}
         onClose={() => setAiSettingsOpen(false)}
       />

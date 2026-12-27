@@ -93,18 +93,16 @@ export const LanguageModal: React.FC<LanguageModalProps> = ({
                   onSelectLanguage(item.code);
                   onClose();
                 }}
-                className="group flex flex-col items-start gap-2.5 rounded-2xl border p-3.5 text-left transition-all hover:bg-white/5 active:scale-[0.99]"
+                className="group flex flex-col items-start gap-2.5 rounded-2xl border p-4 text-left transition-all hover:bg-white/5 active:scale-[0.99]"
                 style={{
-                  backgroundColor: active
-                    ? "color-mix(in srgb, var(--blue-soft) 55%, var(--bg-canvas))"
-                    : "var(--bg-canvas)",
+                  backgroundColor: active ? "var(--blue-soft)" : "var(--bg-canvas)",
                   borderColor: active ? "var(--blue)" : "var(--border-subtle)",
                 }}
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex w-full items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold tracking-wide"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold tracking-wide"
                       style={{
                         backgroundColor: active ? "var(--blue)" : "var(--bg-secondary)",
                         color: active ? "#ffffff" : "var(--text-primary)",
@@ -113,16 +111,16 @@ export const LanguageModal: React.FC<LanguageModalProps> = ({
                       {item.short}
                     </span>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <span
-                          className="truncate text-sm font-bold"
+                          className="truncate text-[15px] font-bold"
                           style={{ color: "var(--text-primary)" }}
                         >
                           {item.label}
                         </span>
                         {item.dir === "rtl" && (
                           <span
-                            className="rounded px-1 py-0.5 text-[9px] font-bold"
+                            className="rounded px-1.5 py-0.5 text-[9px] font-bold"
                             style={{
                               backgroundColor: "var(--bg-secondary)",
                               color: "var(--text-muted)",
@@ -146,7 +144,7 @@ export const LanguageModal: React.FC<LanguageModalProps> = ({
                 </div>
 
                 <div
-                  className="flex w-full items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px]"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[11px]"
                   style={{
                     backgroundColor: "var(--bg-secondary)",
                     color: defaultVer ? "var(--text-secondary)" : "var(--text-muted)",
