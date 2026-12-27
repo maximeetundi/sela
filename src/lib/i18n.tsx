@@ -676,6 +676,18 @@ const FR = {
 
   "auth.loginShort": "Connexion",
   "auth.errLoginFailed": "Connexion impossible.",
+
+  "auth.stepProgress": "Étape {current} / {total}",
+  "auth.nameRequiredLabel": "Votre nom complet",
+  "auth.nameHint": "Obligatoire pour personnaliser votre compte Sela.",
+  "auth.namePlaceholder": "Ex. Samuel Mbarga",
+  "auth.errNameRequired": "Veuillez saisir votre nom (au moins 2 caractères).",
+  "auth.continue": "Continuer",
+  "auth.stepOtpTitle": "Vérification de l'e-mail",
+  "auth.stepNameTitle": "Comment t'appelles-tu ?",
+  "auth.stepPinTitle": "Crée ton code PIN (5 chiffres)",
+  "auth.pinStepHint": "Ce code PIN à 5 chiffres protège ton compte lors de tes prochaines connexions.",
+  "auth.editOtp": "Modifier le code OTP",
 } as const;
 
 export type TranslationKey = keyof typeof FR;
@@ -1229,6 +1241,18 @@ const EN: Dict = {
 
   "auth.loginShort": "Sign in",
   "auth.errLoginFailed": "Sign in failed.",
+
+  "auth.stepProgress": "Step {current} / {total}",
+  "auth.nameRequiredLabel": "Your full name",
+  "auth.nameHint": "Required to personalize your Sela account.",
+  "auth.namePlaceholder": "e.g. Samuel David",
+  "auth.errNameRequired": "Please enter your name (at least 2 characters).",
+  "auth.continue": "Continue",
+  "auth.stepOtpTitle": "Verify your email",
+  "auth.stepNameTitle": "What is your name?",
+  "auth.stepPinTitle": "Create your 5-digit PIN",
+  "auth.pinStepHint": "This 5-digit PIN secures your account on future sign-ins.",
+  "auth.editOtp": "Edit OTP code",
 };
 
 const ES: Dict = {
@@ -1724,6 +1748,18 @@ const ES: Dict = {
 
   "auth.loginShort": "Iniciar sesión",
   "auth.errLoginFailed": "No se pudo iniciar sesión.",
+
+  "auth.stepProgress": "Paso {current} / {total}",
+  "auth.nameRequiredLabel": "Tu nombre completo",
+  "auth.nameHint": "Obligatorio para personalizar tu cuenta Sela.",
+  "auth.namePlaceholder": "Ej. Samuel García",
+  "auth.errNameRequired": "Por favor introduce tu nombre (mínimo 2 caracteres).",
+  "auth.continue": "Continuar",
+  "auth.stepOtpTitle": "Verifica tu correo",
+  "auth.stepNameTitle": "¿Cómo te llamas?",
+  "auth.stepPinTitle": "Crea tu PIN de 5 dígitos",
+  "auth.pinStepHint": "Este PIN de 5 dígitos protege tu cuenta en futuros accesos.",
+  "auth.editOtp": "Editar código OTP",
 };
 
 const PT: Dict = {
@@ -2209,6 +2245,18 @@ const PT: Dict = {
 
   "auth.loginShort": "Entrar",
   "auth.errLoginFailed": "Não foi possível entrar.",
+
+  "auth.stepProgress": "Etapa {current} / {total}",
+  "auth.nameRequiredLabel": "Seu nome completo",
+  "auth.nameHint": "Obrigatório para personalizar sua conta Sela.",
+  "auth.namePlaceholder": "Ex. Samuel Silva",
+  "auth.errNameRequired": "Por favor digite seu nome (pelo menos 2 caracteres).",
+  "auth.continue": "Continuar",
+  "auth.stepOtpTitle": "Verifique seu e-mail",
+  "auth.stepNameTitle": "Qual é o seu nome?",
+  "auth.stepPinTitle": "Crie seu PIN de 5 dígitos",
+  "auth.pinStepHint": "Este PIN de 5 dígitos protege sua conta nos próximos acessos.",
+  "auth.editOtp": "Editar código OTP",
 };
 
 const DE: Dict = {
@@ -2696,6 +2744,18 @@ const DE: Dict = {
 
   "auth.loginShort": "Anmelden",
   "auth.errLoginFailed": "Anmeldung fehlgeschlagen.",
+
+  "auth.stepProgress": "Schritt {current} / {total}",
+  "auth.nameRequiredLabel": "Dein vollständiger Name",
+  "auth.nameHint": "Erforderlich, um dein Sela-Konto zu personalisieren.",
+  "auth.namePlaceholder": "Z. B. Samuel Weber",
+  "auth.errNameRequired": "Bitte gib deinen Namen ein (mindestens 2 Zeichen).",
+  "auth.continue": "Weiter",
+  "auth.stepOtpTitle": "E-Mail bestätigen",
+  "auth.stepNameTitle": "Wie heißt du?",
+  "auth.stepPinTitle": "Erstelle deine 5-stellige PIN",
+  "auth.pinStepHint": "Diese 5-stellige PIN schützt dein Konto bei künftigen Anmeldungen.",
+  "auth.editOtp": "OTP-Code ändern",
 };
 
 const AR: Dict = {
@@ -3183,6 +3243,18 @@ const AR: Dict = {
 
   "auth.loginShort": "تسجيل الدخول",
   "auth.errLoginFailed": "تعذّر تسجيل الدخول.",
+
+  "auth.stepProgress": "الخطوة {current} / {total}",
+  "auth.nameRequiredLabel": "اسمك الكامل",
+  "auth.nameHint": "مطلوب لتخصيص حسابك في Sela.",
+  "auth.namePlaceholder": "مثال: صموئيل داود",
+  "auth.errNameRequired": "يرجى إدخال اسمك (حرفان على الأقل).",
+  "auth.continue": "متابعة",
+  "auth.stepOtpTitle": "التحقق من البريد الإلكتروني",
+  "auth.stepNameTitle": "ما اسمك؟",
+  "auth.stepPinTitle": "أنشئ رمز PIN من 5 أرقام",
+  "auth.pinStepHint": "يحمي رمز PIN المكوّن من 5 أرقام حسابك عند تسجيل الدخول لاحقاً.",
+  "auth.editOtp": "تعديل رمز OTP",
 };
 
 
@@ -3542,6 +3614,18 @@ const IT: Dict = {
 
   "auth.loginShort": "Accedi",
   "auth.errLoginFailed": "Accesso non riuscito.",
+
+  "auth.stepProgress": "Passaggio {current} / {total}",
+  "auth.nameRequiredLabel": "Il tuo nome completo",
+  "auth.nameHint": "Obbligatorio per personalizzare il tuo account Sela.",
+  "auth.namePlaceholder": "Es. Samuele Rossi",
+  "auth.errNameRequired": "Inserisci il tuo nome (almeno 2 caratteri).",
+  "auth.continue": "Continua",
+  "auth.stepOtpTitle": "Verifica la tua email",
+  "auth.stepNameTitle": "Come ti chiami?",
+  "auth.stepPinTitle": "Crea il tuo PIN a 5 cifre",
+  "auth.pinStepHint": "Questo PIN a 5 cifre protegge il tuo account ai prossimi accessi.",
+  "auth.editOtp": "Modifica codice OTP",
 };
 
 const RU: Dict = {
@@ -3900,6 +3984,18 @@ const RU: Dict = {
 
   "auth.loginShort": "Вход",
   "auth.errLoginFailed": "Не удалось войти.",
+
+  "auth.stepProgress": "Шаг {current} / {total}",
+  "auth.nameRequiredLabel": "Ваше полное имя",
+  "auth.nameHint": "Обязательно для персонализации аккаунта Sela.",
+  "auth.namePlaceholder": "Напр. Самуил Петров",
+  "auth.errNameRequired": "Введите ваше имя (минимум 2 символа).",
+  "auth.continue": "Продолжить",
+  "auth.stepOtpTitle": "Подтверждение email",
+  "auth.stepNameTitle": "Как вас зовут?",
+  "auth.stepPinTitle": "Создайте 5-значный PIN",
+  "auth.pinStepHint": "Этот 5-значный PIN защищает ваш аккаунт при последующих входах.",
+  "auth.editOtp": "Изменить OTP-код",
 };
 
 const ZH: Dict = {
@@ -4258,6 +4354,18 @@ const ZH: Dict = {
 
   "auth.loginShort": "登录",
   "auth.errLoginFailed": "登录失败。",
+
+  "auth.stepProgress": "第 {current} / {total} 步",
+  "auth.nameRequiredLabel": "您的姓名",
+  "auth.nameHint": "必填，用于个性化您的 Sela 账号。",
+  "auth.namePlaceholder": "如：张明",
+  "auth.errNameRequired": "请输入您的姓名（至少 2 个字符）。",
+  "auth.continue": "继续",
+  "auth.stepOtpTitle": "验证您的邮箱",
+  "auth.stepNameTitle": "您叫什么名字？",
+  "auth.stepPinTitle": "设置 5 位 PIN 码",
+  "auth.pinStepHint": "此 5 位 PIN 码将在您后续登录时保护您的账号。",
+  "auth.editOtp": "修改验证码",
 };
 
 const SW: Dict = {
@@ -4616,6 +4724,18 @@ const SW: Dict = {
 
   "auth.loginShort": "Ingia",
   "auth.errLoginFailed": "Imeshindwa kuingia.",
+
+  "auth.stepProgress": "Hatua {current} / {total}",
+  "auth.nameRequiredLabel": "Jina lako kamili",
+  "auth.nameHint": "Inahitajika kubinafsisha akaunti yako ya Sela.",
+  "auth.namePlaceholder": "Mf. Samuel Juma",
+  "auth.errNameRequired": "Tafadhali weka jina lako (angalau herufi 2).",
+  "auth.continue": "Endelea",
+  "auth.stepOtpTitle": "Thibitisha barua pepe",
+  "auth.stepNameTitle": "Unaitwa nani?",
+  "auth.stepPinTitle": "Unda PIN yako ya tarakimu 5",
+  "auth.pinStepHint": "PIN hii ya tarakimu 5 inalinda akaunti yako unapoingia tena.",
+  "auth.editOtp": "Hariri msimbo wa OTP",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {

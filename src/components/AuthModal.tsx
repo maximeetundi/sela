@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   KeyRound,
   Loader2,
@@ -20,7 +21,13 @@ interface AuthModalProps {
   onClose: () => void;
 }
 
-type Step = "email" | "register" | "login" | "reset";
+type Step =
+  | "email"
+  | "register_otp"
+  | "register_name"
+  | "register_pin"
+  | "login"
+  | "reset";
 
 export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onClose }) => {
   const { t } = useI18n();
@@ -36,6 +43,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
 
   useEffect(() => {
     if (!open) return;
+    setStep("email");
     setError(null);
     setInfo(null);
     setOtp("");
@@ -51,6 +59,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
   if (!open) return null;
 
   const sanitizeDigits = (val: string, maxLen: number) => val.replace(/\D+/g, "").slice(0, maxLen);
+
+  const isRegisterStep =
+    step === "register_otp" || step === "register_name" || step === "register_pin";
+  const registerStepIndex =
+    step === "register_otp" ? 2 : step === "register_name" ? 3 : step === "register_pin" ? 4 : 1;
+
+  const handleBack = () => {
+    setError(null);
+    setInfo(null);
+    if (step === "register_pin") {
+      setStep("register_name");
+    } else if (step === "register_name") {
+      setStep("register_otp");
+    } else {
+      setStep("email");
+    }
+  };
 
   const handleRequestOtp = async (e?: React.FormEvent, targetStep?: Step) => {
     e?.preventDefault();
@@ -73,20 +98,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
         setStep("login");
         setInfo(t("auth.infoLoginOtp"));
       } else {
-        setStep("register");
+        setStep("register_otp");
         setInfo(t("auth.infoRegisterOtp"));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible d'envoyer le code OTP.");
+      setError(err instanceof Error ? err.message : t("ai.errCall"));
     } finally {
       setBusy(false);
     }
   };
 
-  const handleRegister = async (e: React.FormEvent) => {
+  const handleRegisterOtpNext = (e: React.FormEvent) => {
     e.preventDefault();
     if (otp.length !== 6) {
       setError(t("auth.errOtpLen"));
+      return;
+    }
+    setError(null);
+    setInfo(null);
+    setStep("register_name");
+  };
+
+  const handleRegisterNameNext = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (displayName.trim().length < 2) {
+      setError(t("auth.errNameRequired"));
+      return;
+    }
+    setError(null);
+    setInfo(null);
+    setStep("register_pin");
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = displayName.trim();
+    if (cleanName.length < 2) {
+      setError(t("auth.errNameRequired"));
+      setStep("register_name");
+      return;
+    }
+    if (otp.length !== 6) {
+      setError(t("auth.errOtpLen"));
+      setStep("register_otp");
       return;
     }
     if (pin.length !== 5) {
@@ -104,13 +158,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
         email,
         otp,
         pin,
-        display_name: displayName.trim(),
+        display_name: cleanName,
         device_name: navigator.userAgent.slice(0, 64),
       });
       onAuthenticated(session, quota);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("ai.errCall"));
+      const msg = err instanceof Error ? err.message : t("ai.errCall");
+      setError(msg);
+      if (/otp|code|expir/i.test(msg)) {
+        setStep("register_otp");
+      }
     } finally {
       setBusy(false);
     }
@@ -197,11 +255,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             {step !== "email" && (
               <button
                 type="button"
-                onClick={() => {
-                  setStep("email");
-                  setError(null);
-                  setInfo(null);
-                }}
+                onClick={handleBack}
                 className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"
                 style={{ color: "var(--text-secondary)" }}
                 aria-label={t("common.back")}
@@ -218,12 +272,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             <div>
               <h2 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
                 {step === "email" && t("auth.loginShort")}
-                {step === "register" && t("auth.createAccount")}
+                {isRegisterStep && t("auth.createAccount")}
                 {step === "login" && t("auth.loginShort")}
                 {step === "reset" && t("auth.resetPin")}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                {t("auth.subtitle")}
+                {isRegisterStep
+                  ? t("auth.stepProgress", { current: registerStepIndex, total: 4 })
+                  : t("auth.subtitle")}
               </p>
             </div>
           </div>
@@ -239,20 +295,50 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
         </div>
 
         <div className="space-y-4 p-5">
-          {/* Rassurance gratuité lecture Bible */}
-          <div
-            className="flex items-start gap-2.5 rounded-2xl border p-3 text-xs leading-relaxed"
-            style={{
-              backgroundColor: "var(--green-soft)",
-              borderColor: "rgba(34,197,94,0.28)",
-              color: "var(--text-body)",
-            }}
-          >
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--green)" }} />
-            <span>
-              {t("auth.freeReadingNotice")}
-            </span>
-          </div>
+          {/* Barre de progression 4 étapes lors de l'inscription */}
+          {isRegisterStep && (
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-4 gap-1.5">
+                {[1, 2, 3, 4].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-1.5 rounded-full transition-colors"
+                    style={{
+                      backgroundColor:
+                        idx <= registerStepIndex ? "var(--blue)" : "var(--bg-secondary)",
+                    }}
+                  />
+                ))}
+              </div>
+              <div
+                className="flex items-center justify-between text-[11px]"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <span className="truncate">
+                  {t("auth.accountLabel")}{" "}
+                  <strong style={{ color: "var(--text-primary)" }}>{email}</strong>
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  {registerStepIndex}/4
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Rassurance gratuité lecture Bible (étape email uniquement) */}
+          {step === "email" && (
+            <div
+              className="flex items-start gap-2.5 rounded-2xl border p-3 text-xs leading-relaxed"
+              style={{
+                backgroundColor: "var(--green-soft)",
+                borderColor: "rgba(34,197,94,0.28)",
+                color: "var(--text-body)",
+              }}
+            >
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--green)" }} />
+              <span>{t("auth.freeReadingNotice")}</span>
+            </div>
+          )}
 
           {info && (
             <div
@@ -281,6 +367,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             </div>
           )}
 
+          {/* Étape 1 : E-mail */}
           {step === "email" && (
             <form onSubmit={handleRequestOtp} className="space-y-3">
               <label className="block space-y-1.5">
@@ -298,7 +385,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                     autoFocus
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="toi@exemple.com"
+                    placeholder="name@example.com"
                     className="h-11 w-full rounded-xl border pl-10 pr-3 text-sm outline-none focus:ring-2"
                     style={{
                       backgroundColor: "var(--bg-secondary)",
@@ -324,37 +411,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             </form>
           )}
 
-          {step === "register" && (
-            <form onSubmit={handleRegister} className="space-y-3">
-              <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-                E-mail : <strong style={{ color: "var(--text-primary)" }}>{email}</strong>
+          {/* Étape 2/4 : Vérification du code OTP */}
+          {step === "register_otp" && (
+            <form onSubmit={handleRegisterOtpNext} className="space-y-3.5">
+              <div>
+                <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+                  {t("auth.stepOtpTitle")}
+                </h3>
               </div>
 
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  {t("auth.optionalName")}
-                </span>
-                <div className="relative">
-                  <User
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
-                    style={{ color: "var(--text-muted)" }}
-                  />
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Ex. Samuel"
-                    className="h-10 w-full rounded-xl border pl-10 pr-3 text-sm outline-none"
-                    style={{
-                      backgroundColor: "var(--bg-secondary)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-primary)",
-                    }}
-                  />
-                </div>
-              </label>
-
-              <label className="block space-y-1">
+              <label className="block space-y-1.5">
                 <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
                   {t("auth.otpLabel")}
                 </span>
@@ -367,11 +433,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
+                    autoFocus
                     required
                     value={otp}
                     onChange={(e) => setOtp(sanitizeDigits(e.target.value, 6))}
                     placeholder="000000"
-                    className="h-10 w-full rounded-xl border pl-10 pr-3 text-sm font-bold tracking-[0.3em] outline-none"
+                    className="h-11 w-full rounded-xl border pl-10 pr-3 text-base font-bold tracking-[0.35em] outline-none"
                     style={{
                       backgroundColor: "var(--bg-secondary)",
                       borderColor: "var(--border-subtle)",
@@ -380,6 +447,98 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                   />
                 </div>
               </label>
+
+              <button
+                type="submit"
+                disabled={busy || otp.length !== 6}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold hover:opacity-90 disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--inverse-bg)",
+                  color: "var(--inverse-fg)",
+                }}
+              >
+                <span>{t("auth.continue")}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleRequestOtp(undefined, "register_otp")}
+                className="w-full text-center text-xs font-semibold hover:underline"
+                style={{ color: "var(--blue)" }}
+              >
+                {t("auth.resendOtp")}
+              </button>
+            </form>
+          )}
+
+          {/* Étape 3/4 : Nom obligatoire */}
+          {step === "register_name" && (
+            <form onSubmit={handleRegisterNameNext} className="space-y-3.5">
+              <div>
+                <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+                  {t("auth.stepNameTitle")}
+                </h3>
+                <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+                  {t("auth.nameHint")}
+                </p>
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                  {t("auth.nameRequiredLabel")} <span style={{ color: "var(--accent)" }}>*</span>
+                </span>
+                <div className="relative">
+                  <User
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+                    style={{ color: "var(--text-muted)" }}
+                  />
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    minLength={2}
+                    maxLength={80}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder={t("auth.namePlaceholder")}
+                    className="h-11 w-full rounded-xl border pl-10 pr-3 text-sm outline-none"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+              </label>
+
+              <button
+                type="submit"
+                disabled={displayName.trim().length < 2}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold hover:opacity-90 disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--inverse-bg)",
+                  color: "var(--inverse-fg)",
+                }}
+              >
+                <span>{t("auth.continue")}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+          )}
+
+          {/* Étape 4/4 : Code PIN */}
+          {step === "register_pin" && (
+            <form onSubmit={handleRegister} className="space-y-3.5">
+              <div>
+                <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+                  {t("auth.stepPinTitle")}
+                </h3>
+                <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+                  {t("auth.pinStepHint")}
+                </p>
+              </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="block space-y-1">
@@ -394,11 +553,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                     <input
                       type="password"
                       inputMode="numeric"
+                      autoFocus
                       required
                       value={pin}
                       onChange={(e) => setPin(sanitizeDigits(e.target.value, 5))}
                       placeholder="•••••"
-                      className="h-10 w-full rounded-xl border pl-9 pr-2 text-sm font-bold tracking-[0.25em] outline-none"
+                      className="h-11 w-full rounded-xl border pl-9 pr-2 text-sm font-bold tracking-[0.25em] outline-none"
                       style={{
                         backgroundColor: "var(--bg-secondary)",
                         borderColor: "var(--border-subtle)",
@@ -418,7 +578,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                     value={pinConfirm}
                     onChange={(e) => setPinConfirm(sanitizeDigits(e.target.value, 5))}
                     placeholder="•••••"
-                    className="h-10 w-full rounded-xl border px-3 text-sm font-bold tracking-[0.25em] outline-none"
+                    className="h-11 w-full rounded-xl border px-3 text-sm font-bold tracking-[0.25em] outline-none"
                     style={{
                       backgroundColor: "var(--bg-secondary)",
                       borderColor: "var(--border-subtle)",
@@ -440,22 +600,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t("auth.createAccount")}
               </button>
+
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => handleRequestOtp(undefined, "register")}
+                onClick={() => {
+                  setError(null);
+                  setStep("register_otp");
+                }}
                 className="w-full text-center text-xs font-semibold hover:underline"
                 style={{ color: "var(--blue)" }}
               >
-                {t("auth.resendOtp")}
+                {t("auth.editOtp")}
               </button>
             </form>
           )}
 
+          {/* Connexion compte existant */}
           {step === "login" && (
             <form onSubmit={handleLogin} className="space-y-3">
               <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-                {t("auth.accountLabel")} <strong style={{ color: "var(--text-primary)" }}>{email}</strong>
+                {t("auth.accountLabel")}{" "}
+                <strong style={{ color: "var(--text-primary)" }}>{email}</strong>
               </div>
 
               <label className="block space-y-1">
@@ -548,6 +714,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             </form>
           )}
 
+          {/* Réinitialisation PIN */}
           {step === "reset" && (
             <form onSubmit={handleResetPin} className="space-y-3">
               <label className="block space-y-1">
