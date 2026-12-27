@@ -81,7 +81,6 @@ import {
   TrayArrowDown,
   TreeStructure,
   UserCircle,
-  Waveform,
   WifiHigh,
   X as PhX,
   Minus as PhMinus,
@@ -118,7 +117,7 @@ export const CheckSquare = makeIcon(CalendarCheck, "duotone");
 export const StickyNote = makeIcon(NotePencil, "duotone");
 
 // Barre supérieure & lecture (Duotone)
-export const Headphones = makeIcon(Waveform, "duotone");
+export const Headphones = makeIcon(SpeakerHigh, "duotone");
 export const Sparkles = makeIcon(Sparkle, "duotone");
 export const Columns2 = makeIcon(SplitHorizontal, "duotone");
 export const ChevronsDown = makeIcon(CaretDoubleDown, "duotone");
