@@ -77,12 +77,25 @@ pub struct VerseTimestamp {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VerseTimestampInput {
+    #[serde(default = "default_timestamp_version_id")]
+    pub version_id: String,
     pub book_nr: u32,
     pub chapter: u32,
     pub verse: u32,
     pub start_ms: u32,
     #[serde(default)]
     pub end_ms: u32,
+}
+
+fn default_timestamp_version_id() -> String {
+    "ls1910".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VersionTimestampStats {
+    pub version_id: String,
+    pub chapters_aligned: u32,
+    pub verses_aligned: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

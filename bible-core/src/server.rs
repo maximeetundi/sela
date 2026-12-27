@@ -526,6 +526,23 @@ async fn handle_import_timestamps(
     }
 }
 
+async fn handle_get_chapter_timestamps(
+    State(state): State<AppState>,
+    Path((version_id, book_nr, chapter)): Path<(String, u32, u32)>,
+) -> Response {
+    match state.db.get_chapter_timestamps(&version_id, book_nr, chapter) {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+async fn handle_timestamp_stats(State(state): State<AppState>) -> Response {
+    match state.db.get_timestamp_stats() {
+        Ok(stats) => Json(stats).into_response(),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 async fn handle_ai_study(Json(body): Json<AiStudyRequest>) -> Response {
     match run_ai_study(&body).await {
         Ok(res) => Json(res).into_response(),
@@ -645,6 +662,11 @@ pub fn build_public_web_bible_router(db: Database) -> Router {
         .route("/api/audio/versions", get(handle_audio_versions))
         .route("/api/storage/check", post(handle_storage_check))
         .route("/api/audio/stats", get(handle_audio_stats))
+        .route("/api/audio/timestamps/status", get(handle_timestamp_stats))
+        .route(
+            "/api/audio/timestamps/{version_id}/{book_nr}/{chapter}",
+            get(handle_get_chapter_timestamps),
+        )
         .route("/api/audio/stream/{version_id}/{book_nr}/{chapter}", get(handle_audio_stream_version))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
         .with_state(state)
@@ -693,7 +715,12 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
         .route("/api/audio/download/progress", get(handle_download_progress))
         .route("/api/audio/book/{book_nr}", delete(handle_delete_book_audio))
         .route("/api/audio/import-folder", post(handle_import_folder))
+        .route("/api/audio/timestamps/status", get(handle_timestamp_stats))
         .route("/api/audio/timestamps/import", post(handle_import_timestamps))
+        .route(
+            "/api/audio/timestamps/{version_id}/{book_nr}/{chapter}",
+            get(handle_get_chapter_timestamps),
+        )
         .route("/api/ai/study", post(handle_ai_study))
         .route("/api/ai/test", post(handle_ai_test))
         .route(

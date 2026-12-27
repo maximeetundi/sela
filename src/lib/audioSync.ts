@@ -89,7 +89,7 @@ export function getVerseSeekTime(
   if (!hit) {
     return { timeSec: 0, exact: false };
   }
-  const timeSec = hit.exact ? hit.startSec : Math.max(0, hit.startSec - 1.2);
+  const timeSec = hit.exact ? Math.max(0, hit.startSec - 0.1) : Math.max(0, hit.startSec - 1.2);
   return {
     timeSec: Math.min(Math.max(0, duration - 0.5), timeSec),
     exact: hit.exact,

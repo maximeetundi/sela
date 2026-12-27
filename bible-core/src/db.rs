@@ -2,6 +2,7 @@ use crate::{
     AiConversationRecord, AiProjectRecord, AudioInfo, AudioStatsResponse, BookAudioStats, BookInfo,
     Bookmark, BookmarkInput, ChapterRef, ChapterResponse, CrossReferenceItem, PreferencesMap,
     SearchResult, VerseItem, VerseLookupItem, VerseTimestamp, VerseTimestampInput, VersionInfo,
+    VersionTimestampStats,
 };
 use anyhow::{anyhow, Context, Result};
 use chrono::Utc;
@@ -129,12 +130,13 @@ impl Database {
             );
 
             CREATE TABLE IF NOT EXISTS verse_timestamps (
+                version_id TEXT NOT NULL DEFAULT 'ls1910',
                 book_nr INTEGER NOT NULL,
                 chapter INTEGER NOT NULL,
                 verse INTEGER NOT NULL,
                 start_ms INTEGER NOT NULL,
                 end_ms INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (book_nr, chapter, verse)
+                PRIMARY KEY (version_id, book_nr, chapter, verse)
             );
 
             CREATE TABLE IF NOT EXISTS ai_projects (
@@ -219,6 +221,37 @@ impl Database {
         }
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_ai_conversations_project ON ai_conversations (project_id, updated_at DESC)",
+            [],
+        )?;
+        // Migration idempotente : passe `verse_timestamps` en multi-versions (`version_id`)
+        let has_ts_version_id: bool = {
+            let mut stmt = conn.prepare("PRAGMA table_info(verse_timestamps)")?;
+            let cols = stmt
+                .query_map([], |r| r.get::<_, String>(1))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            cols.iter().any(|c| c == "version_id")
+        };
+        if !has_ts_version_id {
+            conn.execute_batch(
+                "BEGIN IMMEDIATE;
+                 ALTER TABLE verse_timestamps RENAME TO verse_timestamps_old;
+                 CREATE TABLE verse_timestamps (
+                     version_id TEXT NOT NULL DEFAULT 'ls1910',
+                     book_nr INTEGER NOT NULL,
+                     chapter INTEGER NOT NULL,
+                     verse INTEGER NOT NULL,
+                     start_ms INTEGER NOT NULL,
+                     end_ms INTEGER NOT NULL DEFAULT 0,
+                     PRIMARY KEY (version_id, book_nr, chapter, verse)
+                 );
+                 INSERT INTO verse_timestamps (version_id, book_nr, chapter, verse, start_ms, end_ms)
+                 SELECT 'ls1910', book_nr, chapter, verse, start_ms, end_ms FROM verse_timestamps_old;
+                 DROP TABLE verse_timestamps_old;
+                 COMMIT;",
+            )?;
+        }
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_verse_timestamps_lookup ON verse_timestamps (version_id, book_nr, chapter)",
             [],
         )?;
         Ok(())
@@ -505,11 +538,11 @@ impl Database {
         let mut ts_stmt = conn.prepare(
             "SELECT verse, start_ms, end_ms
              FROM verse_timestamps
-             WHERE book_nr = ?1 AND chapter = ?2
+             WHERE version_id = ?1 AND book_nr = ?2 AND chapter = ?3
              ORDER BY verse ASC",
         )?;
         let verse_timestamps = ts_stmt
-            .query_map(params![book_nr, chapter], |r| {
+            .query_map(params![version_id, book_nr, chapter], |r| {
                 Ok(VerseTimestamp {
                     verse: r.get(0)?,
                     start_ms: r.get(1)?,
@@ -1099,16 +1132,22 @@ impl Database {
         let mut count = 0usize;
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO verse_timestamps (book_nr, chapter, verse, start_ms, end_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT(book_nr, chapter, verse)
+                "INSERT INTO verse_timestamps (version_id, book_nr, chapter, verse, start_ms, end_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(version_id, book_nr, chapter, verse)
                  DO UPDATE SET start_ms = excluded.start_ms, end_ms = excluded.end_ms",
             )?;
             for item in items {
                 if item.book_nr == 0 || item.chapter == 0 || item.verse == 0 {
                     continue;
                 }
+                let vid = if item.version_id.trim().is_empty() {
+                    "ls1910"
+                } else {
+                    item.version_id.trim()
+                };
                 stmt.execute(params![
+                    vid,
                     item.book_nr,
                     item.chapter,
                     item.verse,
@@ -1120,6 +1159,53 @@ impl Database {
         }
         tx.commit()?;
         Ok(count)
+    }
+
+    pub fn get_chapter_timestamps(
+        &self,
+        version_id: &str,
+        book_nr: u32,
+        chapter: u32,
+    ) -> Result<Vec<VerseTimestamp>> {
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT verse, start_ms, end_ms
+             FROM verse_timestamps
+             WHERE version_id = ?1 AND book_nr = ?2 AND chapter = ?3
+             ORDER BY verse ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![version_id, book_nr, chapter], |r| {
+                Ok(VerseTimestamp {
+                    verse: r.get(0)?,
+                    start_ms: r.get(1)?,
+                    end_ms: r.get(2)?,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn get_timestamp_stats(&self) -> Result<Vec<VersionTimestampStats>> {
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT version_id,
+                    COUNT(DISTINCT book_nr || ':' || chapter),
+                    COUNT(*)
+             FROM verse_timestamps
+             GROUP BY version_id
+             ORDER BY version_id ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(VersionTimestampStats {
+                    version_id: r.get(0)?,
+                    chapters_aligned: r.get(1)?,
+                    verses_aligned: r.get(2)?,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
     }
 
     pub fn get_book_name(&self, book_nr: u32) -> Result<String> {
@@ -1364,5 +1450,88 @@ impl Database {
         )?;
         let rows = conn.execute("DELETE FROM ai_projects WHERE id = ?1", [id])?;
         Ok(rows > 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_verse_timestamps_migration_and_version_isolation() {
+        let dir = std::env::temp_dir().join(format!(
+            "sela-ts-migration-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("bible.sqlite");
+
+        // Simule une ancienne base 3 colonnes (sans version_id)
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE verse_timestamps (
+                    book_nr INTEGER NOT NULL,
+                    chapter INTEGER NOT NULL,
+                    verse INTEGER NOT NULL,
+                    start_ms INTEGER NOT NULL,
+                    end_ms INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (book_nr, chapter, verse)
+                );
+                INSERT INTO verse_timestamps (book_nr, chapter, verse, start_ms, end_ms)
+                VALUES (43, 1, 1, 2100, 5600), (43, 1, 2, 5600, 8200);",
+            )
+            .unwrap();
+        }
+
+        // L'ouverture doit migrer automatiquement vers (version_id, book_nr, chapter, verse)
+        let db = Database::open(&dir).unwrap();
+        let ls_before = db.get_chapter_timestamps("ls1910", 43, 1).unwrap();
+        assert_eq!(ls_before.len(), 2);
+        assert_eq!(ls_before[0].start_ms, 2100);
+        assert_eq!(ls_before[1].verse, 2);
+
+        // Ajout d'horodatages KJV pour le même chapitre (43, 1) — ne doit pas écraser ls1910
+        let saved = db
+            .save_verse_timestamps(&[
+                VerseTimestampInput {
+                    version_id: "kjv".to_string(),
+                    book_nr: 43,
+                    chapter: 1,
+                    verse: 1,
+                    start_ms: 4300,
+                    end_ms: 9100,
+                },
+                VerseTimestampInput {
+                    version_id: "".to_string(),
+                    book_nr: 43,
+                    chapter: 1,
+                    verse: 3,
+                    start_ms: 8200,
+                    end_ms: 12000,
+                },
+            ])
+            .unwrap();
+        assert_eq!(saved, 2);
+
+        let ls_after = db.get_chapter_timestamps("ls1910", 43, 1).unwrap();
+        let kjv_after = db.get_chapter_timestamps("kjv", 43, 1).unwrap();
+        assert_eq!(ls_after.len(), 3);
+        assert_eq!(ls_after[0].start_ms, 2100);
+        assert_eq!(ls_after[2].verse, 3);
+        assert_eq!(kjv_after.len(), 1);
+        assert_eq!(kjv_after[0].start_ms, 4300);
+
+        let stats = db.get_timestamp_stats().unwrap();
+        assert_eq!(stats.len(), 2);
+        assert_eq!(stats[0].version_id, "kjv");
+        assert_eq!(stats[0].chapters_aligned, 1);
+        assert_eq!(stats[0].verses_aligned, 1);
+        assert_eq!(stats[1].version_id, "ls1910");
+        assert_eq!(stats[1].chapters_aligned, 1);
+        assert_eq!(stats[1].verses_aligned, 3);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -245,6 +245,7 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const autoStartedByAudioRef = useRef(false);
   const userDisabledAutoScrollInAudioRef = useRef(false);
+  const fetchedTimestampKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
@@ -1274,11 +1275,61 @@ export default function App() {
     }
   }, [audioPlaying, audioVisible, settings.autoScrollMode]);
 
-  // Les horodatages exacts stockés en base proviennent uniquement de LSG 1910
+  // Horodatages exacts multi-versions stockés dans SQLite (ls1910, kjv, web, valera...)
   const activeVerseTimestamps = useMemo(
-    () => (currentVersion === "ls1910" ? (chapter?.verse_timestamps ?? []) : []),
-    [currentVersion, chapter?.verse_timestamps],
+    () => chapter?.verse_timestamps ?? [],
+    [chapter?.verse_timestamps],
   );
+
+  // Sur Desktop/Mobile, récupère et met en cache localement les horodatages exacts depuis le serveur Sela
+  useEffect(() => {
+    if (isWebRuntime() || !chapter) return;
+    if (!hasServerAudio(chapter.version_id)) return;
+    if (chapter.verse_timestamps && chapter.verse_timestamps.length > 0) return;
+
+    const vid = chapter.version_id;
+    const bNr = chapter.book_nr;
+    const chNr = chapter.chapter;
+    const key = `${vid}:${bNr}:${chNr}`;
+    if (fetchedTimestampKeysRef.current.has(key)) return;
+    fetchedTimestampKeysRef.current.add(key);
+
+    let cancelled = false;
+    api
+      .fetchRemoteChapterTimestamps(vid, bNr, chNr)
+      .then((remoteTs) => {
+        if (cancelled || remoteTs.length === 0) return;
+        setChapter((prev) =>
+          prev &&
+          prev.version_id === vid &&
+          prev.book_nr === bNr &&
+          prev.chapter === chNr
+            ? { ...prev, verse_timestamps: remoteTs }
+            : prev,
+        );
+        void api
+          .importVerseTimestamps(
+            remoteTs.map((ts) => ({
+              version_id: vid,
+              book_nr: bNr,
+              chapter: chNr,
+              verse: ts.verse,
+              start_ms: ts.start_ms,
+              end_ms: ts.end_ms,
+            })),
+          )
+          .catch(() => {
+            // ignore background cache error
+          });
+      })
+      .catch(() => {
+        // ignore offline errors
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [chapter?.version_id, chapter?.book_nr, chapter?.chapter, chapter?.verse_timestamps?.length]);
 
   const { manualPaused: autoScrollManualPaused, effectiveSpeed: autoScrollEffectiveSpeed } =
     useAutoScroll({

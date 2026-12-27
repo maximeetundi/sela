@@ -18,6 +18,7 @@ import {
   SearchResult,
   StorageCheckResult,
   VerseLookupItem,
+  VerseTimestamp,
   VersionInfo,
 } from "./types";
 
@@ -273,6 +274,22 @@ export async function getAudioStreamUrl(
     return `/api/audio/stream/${vid}/${bookNr}/${chapter}`;
   }
   return `${getAudioServerBaseUrl()}/api/audio/stream/${vid}/${bookNr}/${chapter}`;
+}
+
+export function getSelaServerBaseUrl(): string {
+  try {
+    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("sela.cloud.serverUrl") : null;
+    if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+  } catch {
+    // ignore storage errors
+  }
+  const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env
+    ?.VITE_SELA_CLOUD_URL;
+  if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, "");
+  if (isWebRuntime()) {
+    return window.location.origin.replace(/\/+$/, "");
+  }
+  return "https://sela.wdmanager.store";
 }
 
 export const api = {
@@ -556,6 +573,48 @@ export const api = {
       ? tauriInvoke("delete_book_audio", { versionId, bookNr })
       : httpJson(`/api/audio/book/${bookNr}?version=${encodeURIComponent(versionId)}`, {
           method: "DELETE",
+        });
+  },
+
+  async fetchRemoteChapterTimestamps(
+    versionId: string,
+    bookNr: number,
+    chapter: number,
+  ): Promise<VerseTimestamp[]> {
+    try {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? window.setTimeout(() => controller.abort(), 4000) : null;
+      const base = getSelaServerBaseUrl();
+      const url = `${base}/api/audio/timestamps/${encodeURIComponent(versionId)}/${bookNr}/${chapter}`;
+      try {
+        const res = await fetch(url, { signal: controller?.signal });
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data) ? (data as VerseTimestamp[]) : [];
+      } finally {
+        if (timer !== null) window.clearTimeout(timer);
+      }
+    } catch {
+      return [];
+    }
+  },
+
+  importVerseTimestamps(
+    items: Array<{
+      version_id: string;
+      book_nr: number;
+      chapter: number;
+      verse: number;
+      start_ms: number;
+      end_ms: number;
+    }>,
+  ): Promise<{ imported: number }> {
+    if (isWebRuntime() || items.length === 0) return Promise.resolve({ imported: 0 });
+    return isTauriRuntime()
+      ? tauriInvoke("import_verse_timestamps", { items })
+      : httpJson("/api/audio/timestamps/import", {
+          method: "POST",
+          body: JSON.stringify({ items }),
         });
   },
 

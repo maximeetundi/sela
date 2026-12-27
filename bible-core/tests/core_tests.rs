@@ -359,6 +359,7 @@ fn test_verse_timestamps_upsert_and_chapter_response() {
 
     let items = vec![
         VerseTimestampInput {
+            version_id: "ls1910".to_string(),
             book_nr: 43,
             chapter: 1,
             verse: 2,
@@ -366,6 +367,7 @@ fn test_verse_timestamps_upsert_and_chapter_response() {
             end_ms: 15_000,
         },
         VerseTimestampInput {
+            version_id: "ls1910".to_string(),
             book_nr: 43,
             chapter: 1,
             verse: 1,
@@ -378,6 +380,7 @@ fn test_verse_timestamps_upsert_and_chapter_response() {
 
     // Vérifie le tri par verset ASC et l'upsert
     db.save_verse_timestamps(&[VerseTimestampInput {
+        version_id: "ls1910".to_string(),
         book_nr: 43,
         chapter: 1,
         verse: 1,
