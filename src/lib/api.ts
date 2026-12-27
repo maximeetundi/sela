@@ -29,6 +29,157 @@ declare global {
 export const isTauriRuntime = (): boolean =>
   typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
 
+export const isWebRuntime = (): boolean =>
+  typeof window !== "undefined" &&
+  !isTauriRuntime() &&
+  window.location.protocol.startsWith("http") &&
+  !["localhost", "127.0.0.1", "[::1]", "tauri.localhost"].includes(window.location.hostname);
+
+const WEB_OFFLINE_MSG =
+  "Cette fonction hors-ligne est disponible sur les applications Sela Desktop et Mobile. Sur le Web, la lecture et l'audio fonctionnent directement en ligne.";
+
+const WEB_KEYS = {
+  bookmarks: "sela.web.bookmarks",
+  preferences: "sela.web.preferences",
+  aiConversations: "sela.web.aiConversations",
+  aiProjects: "sela.web.aiProjects",
+};
+
+function readWebJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeWebJson<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function webListBookmarks(): Bookmark[] {
+  return readWebJson<Bookmark[]>(WEB_KEYS.bookmarks, []);
+}
+
+function webSaveBookmark(input: BookmarkInput): Bookmark {
+  const list = webListBookmarks();
+  const idx = list.findIndex(
+    (b) =>
+      b.version_id === input.version_id &&
+      b.book_nr === input.book_nr &&
+      b.chapter === input.chapter &&
+      b.verse === input.verse,
+  );
+  const now = new Date().toISOString();
+  if (idx >= 0) {
+    const updated: Bookmark = {
+      ...list[idx],
+      note: input.note ?? "",
+      color: input.color ?? "",
+      created_at: now,
+    };
+    list[idx] = updated;
+    writeWebJson(WEB_KEYS.bookmarks, list);
+    return updated;
+  }
+  const nextId = list.reduce((max, b) => Math.max(max, Number(b.id) || 0), 0) + 1;
+  const created: Bookmark = {
+    id: nextId,
+    version_id: input.version_id,
+    book_nr: input.book_nr,
+    book_name: "",
+    chapter: input.chapter,
+    verse: input.verse,
+    verse_text: "",
+    note: input.note ?? "",
+    color: input.color ?? "",
+    created_at: now,
+  };
+  list.unshift(created);
+  writeWebJson(WEB_KEYS.bookmarks, list);
+  return created;
+}
+
+function webDeleteBookmark(id: number): { deleted: boolean } {
+  const list = webListBookmarks();
+  const next = list.filter((b) => b.id !== id);
+  writeWebJson(WEB_KEYS.bookmarks, next);
+  return { deleted: next.length !== list.length };
+}
+
+function webGetPreferences(): Record<string, string> {
+  return readWebJson<Record<string, string>>(WEB_KEYS.preferences, {});
+}
+
+function webSavePreferences(prefs: Record<string, string>): Record<string, string> {
+  const merged = { ...webGetPreferences(), ...prefs };
+  writeWebJson(WEB_KEYS.preferences, merged);
+  return merged;
+}
+
+function webListAiConversations(): AiConversationRecord[] {
+  return readWebJson<AiConversationRecord[]>(WEB_KEYS.aiConversations, []);
+}
+
+function webSaveAiConversation(conversation: AiConversationRecord): AiConversationRecord {
+  const list = webListAiConversations();
+  const now = new Date().toISOString();
+  const record: AiConversationRecord = {
+    ...conversation,
+    created_at: conversation.created_at || now,
+    updated_at: now,
+  };
+  const idx = list.findIndex((c) => c.id === record.id);
+  if (idx >= 0) {
+    list[idx] = record;
+  } else {
+    list.unshift(record);
+  }
+  writeWebJson(WEB_KEYS.aiConversations, list);
+  return record;
+}
+
+function webDeleteAiConversation(id: string): { deleted: boolean } {
+  const list = webListAiConversations();
+  const next = list.filter((c) => c.id !== id);
+  writeWebJson(WEB_KEYS.aiConversations, next);
+  return { deleted: next.length !== list.length };
+}
+
+function webListAiProjects(): AiProjectRecord[] {
+  return readWebJson<AiProjectRecord[]>(WEB_KEYS.aiProjects, []);
+}
+
+function webSaveAiProject(project: AiProjectRecord): AiProjectRecord {
+  const list = webListAiProjects();
+  const now = new Date().toISOString();
+  const record: AiProjectRecord = {
+    ...project,
+    created_at: project.created_at || now,
+    updated_at: now,
+  };
+  const idx = list.findIndex((p) => p.id === record.id);
+  if (idx >= 0) {
+    list[idx] = record;
+  } else {
+    list.unshift(record);
+  }
+  writeWebJson(WEB_KEYS.aiProjects, list);
+  return record;
+}
+
+function webDeleteAiProject(id: string): { deleted: boolean } {
+  const list = webListAiProjects();
+  const next = list.filter((p) => p.id !== id);
+  writeWebJson(WEB_KEYS.aiProjects, next);
+  return { deleted: next.length !== list.length };
+}
+
 async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<T>(cmd, args);
@@ -79,6 +230,7 @@ export const api = {
   },
 
   installVersion(id: string, shortName?: string): Promise<VersionInfo> {
+    if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
       ? tauriInvoke("install_version", { id, shortName: shortName ?? null })
       : httpJson("/api/versions/install", {
@@ -88,6 +240,7 @@ export const api = {
   },
 
   deleteVersion(id: string): Promise<{ deleted: boolean }> {
+    if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
       ? tauriInvoke<boolean>("delete_version", { id }).then((deleted) => ({ deleted }))
       : httpJson(`/api/versions/${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -131,6 +284,7 @@ export const api = {
   },
 
   listBookmarks(): Promise<Bookmark[]> {
+    if (isWebRuntime()) return Promise.resolve(webListBookmarks());
     return isTauriRuntime() ? tauriInvoke("list_bookmarks") : httpJson("/api/bookmarks");
   },
 
@@ -197,6 +351,7 @@ export const api = {
   },
 
   saveBookmark(input: BookmarkInput): Promise<Bookmark> {
+    if (isWebRuntime()) return Promise.resolve(webSaveBookmark(input));
     return isTauriRuntime()
       ? tauriInvoke("save_bookmark", { input })
       : httpJson("/api/bookmarks", {
@@ -206,16 +361,19 @@ export const api = {
   },
 
   deleteBookmark(id: number): Promise<{ deleted: boolean }> {
+    if (isWebRuntime()) return Promise.resolve(webDeleteBookmark(id));
     return isTauriRuntime()
       ? tauriInvoke<boolean>("delete_bookmark", { id }).then((deleted) => ({ deleted }))
       : httpJson(`/api/bookmarks/${id}`, { method: "DELETE" });
   },
 
   getPreferences(): Promise<Record<string, string>> {
+    if (isWebRuntime()) return Promise.resolve(webGetPreferences());
     return isTauriRuntime() ? tauriInvoke("get_preferences") : httpJson("/api/preferences");
   },
 
   savePreferences(prefs: Record<string, string>): Promise<Record<string, string>> {
+    if (isWebRuntime()) return Promise.resolve(webSavePreferences(prefs));
     return isTauriRuntime()
       ? tauriInvoke("save_preferences", { prefs })
       : httpJson("/api/preferences", {
@@ -232,6 +390,7 @@ export const api = {
     bookNr: number,
     chapter: number,
   ): Promise<{ book_nr: number; chapter: number; downloaded: boolean; size_bytes: number }> {
+    if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
       ? tauriInvoke("download_chapter_audio", { bookNr, chapter })
       : httpJson("/api/audio/download/chapter", {
@@ -241,6 +400,7 @@ export const api = {
   },
 
   downloadBooksAudio(bookNrs: number[]): Promise<{ started: boolean; total: number }> {
+    if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
       ? tauriInvoke("download_books_audio", { bookNrs })
       : httpJson("/api/audio/download/books", {
@@ -250,24 +410,39 @@ export const api = {
   },
 
   cancelAudioDownload(): Promise<{ cancel_requested: boolean }> {
+    if (isWebRuntime()) return Promise.resolve({ cancel_requested: false });
     return isTauriRuntime()
       ? tauriInvoke("cancel_audio_download")
       : httpJson("/api/audio/download/cancel", { method: "POST" });
   },
 
   getDownloadProgress(): Promise<DownloadState> {
+    if (isWebRuntime()) {
+      return Promise.resolve({
+        active: false,
+        total: 0,
+        completed: 0,
+        failed: 0,
+        skipped: 0,
+        current_label: "",
+        last_error: null,
+        cancel_requested: false,
+      });
+    }
     return isTauriRuntime()
       ? tauriInvoke("get_download_progress")
       : httpJson("/api/audio/download/progress");
   },
 
   deleteBookAudio(bookNr: number): Promise<{ removed: number }> {
+    if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
       ? tauriInvoke("delete_book_audio", { bookNr })
       : httpJson(`/api/audio/book/${bookNr}`, { method: "DELETE" });
   },
 
   importAudioFolder(folderPath: string): Promise<{ imported: number }> {
+    if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
       ? tauriInvoke("import_audio_folder", { folderPath })
       : httpJson("/api/audio/import-folder", {
@@ -295,12 +470,14 @@ export const api = {
   },
 
   listAiConversations(): Promise<AiConversationRecord[]> {
+    if (isWebRuntime()) return Promise.resolve(webListAiConversations());
     return isTauriRuntime()
       ? tauriInvoke("list_ai_conversations")
       : httpJson("/api/ai/conversations");
   },
 
   saveAiConversation(conversation: AiConversationRecord): Promise<AiConversationRecord> {
+    if (isWebRuntime()) return Promise.resolve(webSaveAiConversation(conversation));
     return isTauriRuntime()
       ? tauriInvoke("save_ai_conversation", { conversation })
       : httpJson("/api/ai/conversations", {
@@ -310,6 +487,7 @@ export const api = {
   },
 
   deleteAiConversation(id: string): Promise<{ deleted: boolean }> {
+    if (isWebRuntime()) return Promise.resolve(webDeleteAiConversation(id));
     return isTauriRuntime()
       ? tauriInvoke<boolean>("delete_ai_conversation", { id }).then((deleted) => ({ deleted }))
       : httpJson(`/api/ai/conversations/${encodeURIComponent(id)}`, {
@@ -318,12 +496,14 @@ export const api = {
   },
 
   listAiProjects(): Promise<AiProjectRecord[]> {
+    if (isWebRuntime()) return Promise.resolve(webListAiProjects());
     return isTauriRuntime()
       ? tauriInvoke("list_ai_projects")
       : httpJson("/api/ai/projects");
   },
 
   saveAiProject(project: AiProjectRecord): Promise<AiProjectRecord> {
+    if (isWebRuntime()) return Promise.resolve(webSaveAiProject(project));
     return isTauriRuntime()
       ? tauriInvoke("save_ai_project", { project })
       : httpJson("/api/ai/projects", {
@@ -333,6 +513,7 @@ export const api = {
   },
 
   deleteAiProject(id: string): Promise<{ deleted: boolean }> {
+    if (isWebRuntime()) return Promise.resolve(webDeleteAiProject(id));
     return isTauriRuntime()
       ? tauriInvoke<boolean>("delete_ai_project", { id }).then((deleted) => ({ deleted }))
       : httpJson(`/api/ai/projects/${encodeURIComponent(id)}`, {

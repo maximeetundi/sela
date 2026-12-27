@@ -93,8 +93,34 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/api/v1/admin/users/grant-plan", post(billing::admin_grant_plan))
         .route("/api/v1/catalog/assets", get(catalog::list_catalog_assets))
-        .layer(cors)
         .with_state(state);
+
+    let bible_dir = std::env::var("BIBLE_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
+    let bible_db_path = std::path::Path::new(&bible_dir).join("bible.sqlite");
+    let app = if bible_db_path.is_file() {
+        match bible_core::db::Database::open(&bible_dir) {
+            Ok(bible_db) => {
+                tracing::info!("API biblique publique activée depuis {:?}", bible_db_path);
+                app.merge(bible_core::server::build_public_web_bible_router(bible_db))
+            }
+            Err(err) => {
+                tracing::warn!(
+                    "Impossible d'ouvrir {:?} pour l'API biblique publique : {}",
+                    bible_db_path,
+                    err
+                );
+                app
+            }
+        }
+    } else {
+        tracing::warn!(
+            "Fichier {:?} absent : API biblique publique désactivée.",
+            bible_db_path
+        );
+        app
+    };
+
+    let app = app.layer(cors);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], config.server_port));
     tracing::info!("Sela Server à l'écoute sur http://{}", addr);

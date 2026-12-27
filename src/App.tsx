@@ -1637,6 +1637,9 @@ export default function App() {
           onToggleParallel={handleToggleParallel}
           onOpenAiStudyChapter={openAiStudyForChapter}
           onOpenAiSettings={() => setAiSettingsOpen(true)}
+          cloudSession={cloudSession}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onOpenAccount={() => setAiSettingsOpen(true)}
           onUpdateSettings={updateSettings}
         />
 

@@ -135,7 +135,15 @@ export function getCloudServerUrl(): string {
   if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
   const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env
     ?.VITE_SELA_CLOUD_URL;
-  return (envUrl && envUrl.trim() ? envUrl : "https://sela.wdmanager.store").replace(/\/+$/, "");
+  if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, "");
+  if (
+    typeof window !== "undefined" &&
+    window.location.protocol.startsWith("http") &&
+    !["localhost", "127.0.0.1", "[::1]", "tauri.localhost"].includes(window.location.hostname)
+  ) {
+    return window.location.origin.replace(/\/+$/, "");
+  }
+  return "https://sela.wdmanager.store";
 }
 
 export function setCloudServerUrl(url: string): string {

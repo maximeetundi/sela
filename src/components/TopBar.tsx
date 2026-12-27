@@ -10,6 +10,7 @@ import {
   Headphones,
   Info,
   Keyboard,
+  LogIn,
   Maximize2,
   Menu,
   Minus,
@@ -23,8 +24,19 @@ import {
   X,
 } from "lucide-react";
 import { BookInfo, ReaderSettings, SearchResult, ThemeMode, VersionInfo } from "../lib/types";
+import { CloudSession } from "../lib/cloud";
 import { api } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+
+function getUserInitials(displayName: string, email: string): string {
+  const source = (displayName || email || "U").trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  const clean = source.replace(/[^a-zA-Z0-9À-ÿ]/g, "");
+  return (clean.slice(0, 2) || "U").toUpperCase();
+}
 
 interface TopBarProps {
   versions: VersionInfo[];
@@ -54,6 +66,9 @@ interface TopBarProps {
   onToggleParallel: () => void;
   onOpenAiStudyChapter: () => void;
   onOpenAiSettings: () => void;
+  cloudSession?: CloudSession | null;
+  onOpenAuth?: () => void;
+  onOpenAccount?: () => void;
   onUpdateSettings: (patch: Partial<ReaderSettings>) => void;
 }
 
@@ -85,6 +100,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleParallel,
   onOpenAiStudyChapter,
   onOpenAiSettings,
+  cloudSession = null,
+  onOpenAuth,
+  onOpenAccount,
   onUpdateSettings,
 }) => {
   const { meta: uiLangMeta, t } = useI18n();
@@ -933,6 +951,31 @@ export const TopBar: React.FC<TopBarProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        if (cloudSession) {
+                          (onOpenAccount ?? onOpenAiSettings)();
+                        } else {
+                          (onOpenAuth ?? onOpenAiSettings)();
+                        }
+                        setMoreOpen(false);
+                      }}
+                      className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold hover:bg-white/10"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      {cloudSession ? (
+                        <span
+                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                          style={{ backgroundColor: cloudSession.user.avatar_color || "#3b82f6" }}
+                        >
+                          {getUserInitials(cloudSession.user.display_name, cloudSession.user.email)}
+                        </span>
+                      ) : (
+                        <LogIn className="h-4 w-4 shrink-0" />
+                      )}
+                      <span>{cloudSession ? "Mon compte & Profil" : "Se connecter"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
                         onOpenAiStudyChapter();
                         setMoreOpen(false);
                       }}
@@ -1051,6 +1094,55 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              cloudSession
+                ? (onOpenAccount ?? onOpenAiSettings)()
+                : (onOpenAuth ?? onOpenAiSettings)()
+            }
+            className={
+              cloudSession
+                ? "flex h-8 items-center gap-2 rounded-full border pl-1.5 pr-3 text-xs font-bold transition-colors hover:bg-white/10"
+                : "flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-opacity hover:opacity-90"
+            }
+            style={
+              cloudSession
+                ? {
+                    borderColor: "var(--border-control)",
+                    color: "var(--text-primary)",
+                  }
+                : {
+                    backgroundColor: "var(--inverse-bg)",
+                    color: "var(--inverse-fg)",
+                  }
+            }
+            title={
+              cloudSession
+                ? `Mon compte : ${cloudSession.user.email}`
+                : "Se connecter (compte Sela)"
+            }
+          >
+            {cloudSession ? (
+              <>
+                <span
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                  style={{ backgroundColor: cloudSession.user.avatar_color || "#3b82f6" }}
+                >
+                  {getUserInitials(cloudSession.user.display_name, cloudSession.user.email)}
+                </span>
+                <span className="max-w-[120px] truncate">
+                  {cloudSession.user.display_name || "Mon compte"}
+                </span>
+              </>
+            ) : (
+              <>
+                <LogIn className="h-3.5 w-3.5 shrink-0" />
+                <span>Se connecter</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 

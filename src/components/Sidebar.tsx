@@ -130,7 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* Sidebar Desktop sticky (220px <-> 64px) */}
       <aside
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-[width] duration-200 lg:flex ${
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden border-r transition-[width] duration-200 lg:flex ${
           collapsed ? "w-[64px]" : "w-[220px]"
         }`}
         style={{
@@ -256,7 +256,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* RÉCENTES (historique local SQLite) */}
         {!collapsed && recents.length > 0 && (
-          <div className="mt-5 flex-1 overflow-y-auto px-2">
+          <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2">
             <div
               className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
               style={{ color: "var(--text-muted)" }}
@@ -311,7 +311,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {collapsed && <div className="flex-1" />}
+        {(collapsed || recents.length === 0) && <div className="flex-1" />}
 
         {/* Séparateur & Navigation secondaire */}
         <div

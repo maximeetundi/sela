@@ -20,7 +20,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use tower_http::cors::{Any, CorsLayer};
-use tower_http::services::{ServeDir, ServeFile};
+use tower_http::services::ServeDir;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -517,6 +517,39 @@ pub fn parse_byte_range(header_val: &str, total_len: u64) -> Option<(u64, u64)> 
     Some((start, end))
 }
 
+/// Routeur HTTP public en lecture seule pour la version Web hébergée (aucune route d'écriture privée).
+pub fn build_public_web_bible_router(db: Database) -> Router {
+    let state = AppState {
+        db,
+        downloads: new_download_state(),
+    };
+    Router::new()
+        .route("/api/health", get(|| async { Json(json!({ "ok": true })) }))
+        .route("/api/versions", get(handle_versions))
+        .route("/api/catalog", get(handle_catalog))
+        .route("/api/books", get(handle_books))
+        .route("/api/chapter", get(handle_chapter))
+        .route("/api/search", get(handle_search))
+        .route("/api/cross-references", get(handle_cross_references))
+        .route("/api/chapter-cross-references", get(handle_chapter_cross_references))
+        .route("/api/verses/batch", post(handle_verses_batch))
+        .route("/api/audio/stats", get(handle_audio_stats))
+        .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
+        .with_state(state)
+}
+
+async fn serve_index_no_store(index_path: PathBuf) -> Response {
+    match tokio::fs::read(&index_path).await {
+        Ok(bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+            .header(header::CACHE_CONTROL, "no-store, must-revalidate")
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+        Err(_) => (StatusCode::NOT_FOUND, "index.html introuvable").into_response(),
+    }
+}
+
 pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir: Option<PathBuf>) -> Router {
     let state = AppState { db, downloads };
     let cors = CorsLayer::new()
@@ -566,7 +599,21 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
     if let Some(dir) = static_dir {
         if dir.is_dir() {
             let index = dir.join("index.html");
-            return router.fallback_service(ServeDir::new(dir).not_found_service(ServeFile::new(index)));
+            let root_index = index.clone();
+            let fallback_index = index.clone();
+            let serve_assets = ServeDir::new(dir).fallback(get(move || {
+                let p = fallback_index.clone();
+                async move { serve_index_no_store(p).await }
+            }));
+            return router
+                .route(
+                    "/",
+                    get(move || {
+                        let p = root_index.clone();
+                        async move { serve_index_no_store(p).await }
+                    }),
+                )
+                .fallback_service(serve_assets);
         }
     }
 
