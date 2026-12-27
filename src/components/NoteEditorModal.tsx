@@ -113,7 +113,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     setText(target.existingBookmark?.note ?? "");
     setColor(normalizeColor(target.existingBookmark?.color));
     setExpanded(false);
-    setShowQuote(true);
+    setShowQuote(typeof window === "undefined" ? true : window.innerWidth >= 640);
     setSaving(false);
     setDeleting(false);
     setError(null);
@@ -201,7 +201,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -210,10 +210,10 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       aria-label={`Note sur ${refLabel}`}
     >
       <div
-        className={`flex w-full flex-col overflow-hidden rounded-t-3xl border transition-all sm:rounded-3xl ${
+        className={`flex h-full max-h-full w-full flex-col overflow-hidden rounded-none border-0 transition-all sm:rounded-3xl sm:border ${
           expanded
-            ? "h-[95vh] sm:h-[90vh] sm:max-w-[1060px]"
-            : "h-[92vh] sm:h-[78vh] sm:max-h-[760px] sm:max-w-[740px]"
+            ? "sm:h-[90vh] sm:max-w-[1060px]"
+            : "sm:h-[78vh] sm:max-h-[760px] sm:max-w-[740px]"
         }`}
         style={{
           backgroundColor: "var(--bg-elevated)",
@@ -223,8 +223,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       >
         {/* En-tête */}
         <div
-          className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-6"
-          style={{ borderColor: "var(--border-subtle)" }}
+          className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b px-3.5 py-2.5 sm:px-6 sm:py-3.5"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+          }}
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <span
@@ -278,7 +281,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         </div>
 
         {/* Corps scrollable / éditeur flexible */}
-        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain p-3.5 sm:gap-3 sm:p-5">
           {/* Citation du verset (repliable) */}
           {target.verseText && (
             <div
@@ -356,7 +359,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             </div>
 
             {/* Raccourcis d'insertion */}
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
               {[
                 {
                   label: t("note.toolHeading"),
@@ -400,15 +403,15 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                     key={tool.label}
                     type="button"
                     onClick={tool.action}
-                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition-colors hover:opacity-90"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors hover:opacity-90 sm:h-7 sm:px-2"
                     style={{
                       backgroundColor: "var(--bg-secondary)",
                       color: "var(--text-primary)",
                     }}
                     title={t("note.insertTip", { label: tool.label })}
                   >
-                    <Icon className="h-3 w-3" />
-                    <span className="hidden xs:inline sm:inline">{tool.label}</span>
+                    <Icon className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+                    <span>{tool.label}</span>
                   </button>
                 );
               })}
@@ -421,7 +424,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={t("note.placeholder", { ref: refLabel })}
-            className="min-h-[240px] w-full flex-1 resize-none rounded-2xl border p-4 text-[15px] leading-relaxed outline-none transition-colors focus:border-white/40"
+            className="min-h-[120px] w-full flex-1 resize-none rounded-2xl border p-3.5 text-[15px] leading-relaxed outline-none transition-colors focus:border-white/40 sm:min-h-[240px] sm:p-4"
             style={{
               backgroundColor: "var(--bg-canvas)",
               borderColor: "var(--border-subtle)",
@@ -438,10 +441,13 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
         {/* Pied de modale */}
         <div
-          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6"
-          style={{ borderColor: "var(--border-subtle)" }}
+          className="relative z-10 flex shrink-0 flex-col gap-2 border-t px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-3"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+          }}
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-between gap-2 sm:justify-start sm:gap-3">
             <span className="text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
               {t("note.stats", { words: stats.words, chars: stats.chars })}
             </span>
@@ -463,7 +469,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
             <span
               className="hidden text-[11px] sm:inline"
               style={{ color: "var(--text-muted)" }}
