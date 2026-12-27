@@ -485,6 +485,11 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const pendingAuthSendRef = useRef<{
+    prompt: string;
+    mode: AiStudyMode;
+    baseHistory: AiStoredMessage[];
+  } | null>(null);
 
   const loadConversations = useCallback(async () => {
     setLoadingList(true);
@@ -504,7 +509,10 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
 
   // Initialisation à l'ouverture sur un nouveau passage cible
   useEffect(() => {
-    if (!target) return;
+    if (!target) {
+      pendingAuthSendRef.current = null;
+      return;
+    }
     const initialScope = target.verses.length > 0 ? "verses" : "chapter";
     setActiveConvId(null);
     setActivePassage(target);
@@ -514,6 +522,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     setInput("");
     setError(null);
     setLastFailedSend(null);
+    pendingAuthSendRef.current = null;
     setCopiedId(null);
     setShowPassage(false);
     setMobileDrawerOpen(false);
@@ -655,6 +664,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
     setInput("");
     setError(null);
     setLastFailedSend(null);
+    pendingAuthSendRef.current = null;
     setShowPassage(false);
     setMobileDrawerOpen(false);
     setTimeout(() => textareaRef.current?.focus(), 40);
@@ -662,6 +672,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
 
   const selectConversation = (conv: AiConversation) => {
     if (loading) return;
+    pendingAuthSendRef.current = null;
     setActiveConvId(conv.id);
     setChatProjectId(conv.projectId || "");
     setActivePassage({
@@ -871,8 +882,18 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
         }
       }
       if (!cloudSession) {
+        pendingAuthSendRef.current = {
+          prompt: cleanPrompt,
+          mode: selectedMode,
+          baseHistory,
+        };
+        setLastFailedSend({
+          prompt: cleanPrompt,
+          mode: selectedMode,
+          baseHistory,
+        });
         setLoading(false);
-        setError("Connecte-toi avec ton compte Sela gratuit (e-mail + PIN + OTP) pour utiliser l'assistant IA.");
+        setError(t("ai.authRequiredError"));
         onOpenAuth?.();
         return;
       }
@@ -924,6 +945,21 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
       setLoading(false);
     }
   };
+
+  // Garde la dernière référence de sendMessage pour reprendre automatiquement après connexion
+  const sendMessageRef = useRef(sendMessage);
+  sendMessageRef.current = sendMessage;
+
+  useEffect(() => {
+    if (!cloudSession) return;
+    setError(null);
+    const pending = pendingAuthSendRef.current;
+    if (pending) {
+      pendingAuthSendRef.current = null;
+      setLastFailedSend(null);
+      void sendMessageRef.current(pending.prompt, pending.mode, pending.baseHistory);
+    }
+  }, [cloudSession]);
 
   const handleRegenerateLast = () => {
     if (loading || messages.length === 0) return;

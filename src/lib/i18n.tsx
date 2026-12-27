@@ -688,6 +688,8 @@ const FR = {
   "auth.stepPinTitle": "Crée ton code PIN (5 chiffres)",
   "auth.pinStepHint": "Ce code PIN à 5 chiffres protège ton compte lors de tes prochaines connexions.",
   "auth.editOtp": "Modifier le code OTP",
+
+  "ai.authRequiredError": "Connecte-toi avec ton compte Sela gratuit (e-mail + PIN + OTP) pour utiliser l'assistant IA.",
 } as const;
 
 export type TranslationKey = keyof typeof FR;
@@ -1253,6 +1255,8 @@ const EN: Dict = {
   "auth.stepPinTitle": "Create your 5-digit PIN",
   "auth.pinStepHint": "This 5-digit PIN secures your account on future sign-ins.",
   "auth.editOtp": "Edit OTP code",
+
+  "ai.authRequiredError": "Sign in with your free Sela account (email + PIN + OTP) to use the AI assistant.",
 };
 
 const ES: Dict = {
@@ -1760,6 +1764,8 @@ const ES: Dict = {
   "auth.stepPinTitle": "Crea tu PIN de 5 dígitos",
   "auth.pinStepHint": "Este PIN de 5 dígitos protege tu cuenta en futuros accesos.",
   "auth.editOtp": "Editar código OTP",
+
+  "ai.authRequiredError": "Inicia sesión con tu cuenta gratuita de Sela (correo + PIN + OTP) para usar el asistente IA.",
 };
 
 const PT: Dict = {
@@ -2257,6 +2263,8 @@ const PT: Dict = {
   "auth.stepPinTitle": "Crie seu PIN de 5 dígitos",
   "auth.pinStepHint": "Este PIN de 5 dígitos protege sua conta nos próximos acessos.",
   "auth.editOtp": "Editar código OTP",
+
+  "ai.authRequiredError": "Entre com sua conta gratuita Sela (e-mail + PIN + OTP) para usar o assistente IA.",
 };
 
 const DE: Dict = {
@@ -2756,6 +2764,8 @@ const DE: Dict = {
   "auth.stepPinTitle": "Erstelle deine 5-stellige PIN",
   "auth.pinStepHint": "Diese 5-stellige PIN schützt dein Konto bei künftigen Anmeldungen.",
   "auth.editOtp": "OTP-Code ändern",
+
+  "ai.authRequiredError": "Melde dich mit deinem kostenlosen Sela-Konto (E-Mail + PIN + OTP) an, um den KI-Assistenten zu nutzen.",
 };
 
 const AR: Dict = {
@@ -3255,6 +3265,8 @@ const AR: Dict = {
   "auth.stepPinTitle": "أنشئ رمز PIN من 5 أرقام",
   "auth.pinStepHint": "يحمي رمز PIN المكوّن من 5 أرقام حسابك عند تسجيل الدخول لاحقاً.",
   "auth.editOtp": "تعديل رمز OTP",
+
+  "ai.authRequiredError": "سجّل الدخول بحساب Sela المجاني (البريد + PIN + OTP) لاستخدام المساعد الذكي.",
 };
 
 
@@ -3626,6 +3638,8 @@ const IT: Dict = {
   "auth.stepPinTitle": "Crea il tuo PIN a 5 cifre",
   "auth.pinStepHint": "Questo PIN a 5 cifre protegge il tuo account ai prossimi accessi.",
   "auth.editOtp": "Modifica codice OTP",
+
+  "ai.authRequiredError": "Accedi con il tuo account Sela gratuito (email + PIN + OTP) per usare l'assistente IA.",
 };
 
 const RU: Dict = {
@@ -3996,6 +4010,8 @@ const RU: Dict = {
   "auth.stepPinTitle": "Создайте 5-значный PIN",
   "auth.pinStepHint": "Этот 5-значный PIN защищает ваш аккаунт при последующих входах.",
   "auth.editOtp": "Изменить OTP-код",
+
+  "ai.authRequiredError": "Войдите в бесплатный аккаунт Sela (email + PIN + OTP), чтобы пользоваться ИИ-помощником.",
 };
 
 const ZH: Dict = {
@@ -4366,6 +4382,8 @@ const ZH: Dict = {
   "auth.stepPinTitle": "设置 5 位 PIN 码",
   "auth.pinStepHint": "此 5 位 PIN 码将在您后续登录时保护您的账号。",
   "auth.editOtp": "修改验证码",
+
+  "ai.authRequiredError": "请登录您的免费 Sela 账号（邮箱 + PIN + 验证码）以使用 AI 助手。",
 };
 
 const SW: Dict = {
@@ -4736,6 +4754,8 @@ const SW: Dict = {
   "auth.stepPinTitle": "Unda PIN yako ya tarakimu 5",
   "auth.pinStepHint": "PIN hii ya tarakimu 5 inalinda akaunti yako unapoingia tena.",
   "auth.editOtp": "Hariri msimbo wa OTP",
+
+  "ai.authRequiredError": "Ingia kwa akaunti yako ya bure ya Sela (barua pepe + PIN + OTP) kutumia msaidizi wa AI.",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {
