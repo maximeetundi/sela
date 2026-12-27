@@ -22,7 +22,7 @@ import { TopBar } from "./components/TopBar";
 import { VersionsModal } from "./components/VersionsModal";
 import { useAutoScroll } from "./hooks/useAutoScroll";
 import { AiConfig, DEFAULT_AI_CONFIG, parseAiConfig } from "./lib/ai";
-import { api, hasServerAudio, isWebRuntime, SERVER_AUDIO_VERSIONS } from "./lib/api";
+import { api, clearWebBookmarks, hasServerAudio, isWebRuntime, SERVER_AUDIO_VERSIONS } from "./lib/api";
 import {
   cloudApi,
   CloudQuota,
@@ -789,6 +789,10 @@ export default function App() {
   const handleSaveBookmark = useCallback(
     async (verseNum: number, note?: string, color?: HighlightColor) => {
       if (!chapter) return;
+      if (isWebRuntime() && !cloudSession) {
+        setAuthModalOpen(true);
+        return;
+      }
       await api.saveBookmark({
         version_id: chapter.version_id,
         book_nr: chapter.book_nr,
@@ -798,21 +802,35 @@ export default function App() {
         color,
       });
       await refreshBookmarks();
+      if (isWebRuntime() && cloudSession) {
+        cloudApi.syncNow(readingGoals).catch(() => {});
+      }
     },
-    [chapter, refreshBookmarks],
+    [chapter, cloudSession, readingGoals, refreshBookmarks],
   );
 
   const handleDeleteBookmark = useCallback(
     async (id: number) => {
+      if (isWebRuntime() && !cloudSession) {
+        setAuthModalOpen(true);
+        return;
+      }
       await api.deleteBookmark(id);
       await refreshBookmarks();
+      if (isWebRuntime() && cloudSession) {
+        cloudApi.syncNow(readingGoals).catch(() => {});
+      }
     },
-    [refreshBookmarks],
+    [cloudSession, readingGoals, refreshBookmarks],
   );
 
   const openNoteEditorForVerses = useCallback(
     (verseNums: number[]) => {
       if (!chapter || verseNums.length === 0) return;
+      if (isWebRuntime() && !cloudSession) {
+        setAuthModalOpen(true);
+        return;
+      }
       const sorted = [...verseNums].sort((a, b) => a - b);
       const verseText = sorted
         .map((vn) => chapter.verses.find((v) => v.verse === vn)?.text)
@@ -836,11 +854,15 @@ export default function App() {
         existingBookmark,
       });
     },
-    [chapter, bookmarks],
+    [chapter, bookmarks, cloudSession],
   );
 
   const openNoteEditorForBookmark = useCallback(
     (bm: Bookmark) => {
+      if (isWebRuntime() && !cloudSession) {
+        setAuthModalOpen(true);
+        return;
+      }
       const vShort =
         versions.find((v) => v.id === bm.version_id)?.short_name ?? bm.version_id.toUpperCase();
       setNoteEditorTarget({
@@ -854,11 +876,16 @@ export default function App() {
         existingBookmark: bm,
       });
     },
-    [versions],
+    [versions, cloudSession],
   );
 
   const handleSaveNoteFromModal = useCallback(
     async (target: NoteEditorTarget, note: string, color: HighlightColor) => {
+      if (isWebRuntime() && !cloudSession) {
+        setNoteEditorTarget(null);
+        setAuthModalOpen(true);
+        return;
+      }
       const [firstVerse, ...restVerses] = target.verses;
       if (firstVerse === undefined) return;
       await api.saveBookmark({
@@ -882,8 +909,11 @@ export default function App() {
       }
       await refreshBookmarks();
       setNoteEditorTarget(null);
+      if (isWebRuntime() && cloudSession) {
+        cloudApi.syncNow(readingGoals).catch(() => {});
+      }
     },
-    [refreshBookmarks],
+    [cloudSession, readingGoals, refreshBookmarks],
   );
 
   const handleSaveAiConfig = useCallback((next: AiConfig) => {
@@ -941,6 +971,11 @@ export default function App() {
     await cloudApi.logout();
     setCloudSession(null);
     setCloudQuota(null);
+    if (isWebRuntime()) {
+      clearWebBookmarks();
+      setNoteEditorTarget(null);
+      setBookmarks([]);
+    }
   }, []);
 
   useEffect(() => {
@@ -1059,6 +1094,10 @@ export default function App() {
 
   const handleSaveAiAsNote = useCallback(
     (target: AiStudyTarget, aiText: string) => {
+      if (isWebRuntime() && !cloudSession) {
+        setAuthModalOpen(true);
+        return;
+      }
       const targetVerse = target.verses.length > 0 ? target.verses[0] : 1;
       const existing = bookmarks.find(
         (b) =>
@@ -1098,7 +1137,7 @@ export default function App() {
             },
       });
     },
-    [bookmarks],
+    [bookmarks, cloudSession],
   );
 
   const handleDeleteFromNoteModal = useCallback(
@@ -1795,6 +1834,8 @@ export default function App() {
             onDeleteBookmark={handleDeleteBookmark}
             onEditBookmark={openNoteEditorForBookmark}
             onCreateNote={() => openNoteEditorForVerses([1])}
+            isSignedIn={Boolean(cloudSession)}
+            onOpenAuth={() => setAuthModalOpen(true)}
             onOpenSearch={() => setSearchOpen(true)}
             onOpenExploreModal={() => setExploreOpen(true)}
             onOpenAiStudyChapter={openAiStudyForChapter}

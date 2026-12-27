@@ -6,6 +6,7 @@ import {
   Headphones,
   Info,
   Loader2,
+  LogIn,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -36,6 +37,8 @@ interface CompanionPanelProps {
   onDeleteBookmark: (id: number) => void;
   onEditBookmark: (bm: Bookmark) => void;
   onCreateNote: () => void;
+  isSignedIn?: boolean;
+  onOpenAuth?: () => void;
   onOpenSearch: (initialQuery?: string) => void;
   onOpenExploreModal: () => void;
   onOpenAiStudyChapter: () => void;
@@ -69,6 +72,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   onDeleteBookmark,
   onEditBookmark,
   onCreateNote,
+  isSignedIn = false,
+  onOpenAuth,
   onOpenSearch,
   onOpenExploreModal,
   onOpenAiStudyChapter,
@@ -485,6 +490,43 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
         )}
 
         {tab === "notes" && (
+          isWebRuntime() && !isSignedIn ? (
+            <div
+              className="mt-2 flex flex-col items-center rounded-2xl border p-5 text-center"
+              style={{
+                backgroundColor: "var(--bg-canvas)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <span
+                className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl"
+                style={{ backgroundColor: "var(--blue-soft)", color: "var(--blue)" }}
+              >
+                <StickyNote className="h-6 w-6" />
+              </span>
+              <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                {t("notes.webAuthTitle")}
+              </h3>
+              <p
+                className="mt-1.5 text-xs leading-relaxed"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                {t("notes.webAuthDesc")}
+              </p>
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full px-4 text-xs font-bold transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--inverse-bg)",
+                  color: "var(--inverse-fg)",
+                }}
+              >
+                <LogIn className="h-4 w-4 shrink-0" />
+                <span>{t("auth.signIn")}</span>
+              </button>
+            </div>
+          ) : (
           <div className="space-y-3.5">
             {/* Actions : nouvelle note + recherche + filtres */}
             <button
@@ -631,6 +673,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
               </>
             )}
           </div>
+          )
         )}
       </div>
     </div>

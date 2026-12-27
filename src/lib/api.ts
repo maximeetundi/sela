@@ -62,6 +62,22 @@ function writeWebJson<T>(key: string, value: T): void {
   }
 }
 
+function hasWebCloudSession(): boolean {
+  try {
+    return Boolean(localStorage.getItem("sela.cloud.accessToken"));
+  } catch {
+    return false;
+  }
+}
+
+export function clearWebBookmarks(): void {
+  try {
+    localStorage.removeItem(WEB_KEYS.bookmarks);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function webListBookmarks(): Bookmark[] {
   return readWebJson<Bookmark[]>(WEB_KEYS.bookmarks, []);
 }
@@ -324,7 +340,9 @@ export const api = {
   },
 
   listBookmarks(): Promise<Bookmark[]> {
-    if (isWebRuntime()) return Promise.resolve(webListBookmarks());
+    if (isWebRuntime()) {
+      return Promise.resolve(hasWebCloudSession() ? webListBookmarks() : []);
+    }
     return isTauriRuntime() ? tauriInvoke("list_bookmarks") : httpJson("/api/bookmarks");
   },
 
@@ -391,7 +409,14 @@ export const api = {
   },
 
   saveBookmark(input: BookmarkInput): Promise<Bookmark> {
-    if (isWebRuntime()) return Promise.resolve(webSaveBookmark(input));
+    if (isWebRuntime()) {
+      if (!hasWebCloudSession()) {
+        return Promise.reject(
+          new Error("Connecte-toi pour enregistrer des notes sur la version Web."),
+        );
+      }
+      return Promise.resolve(webSaveBookmark(input));
+    }
     return isTauriRuntime()
       ? tauriInvoke("save_bookmark", { input })
       : httpJson("/api/bookmarks", {
@@ -401,7 +426,14 @@ export const api = {
   },
 
   deleteBookmark(id: number): Promise<{ deleted: boolean }> {
-    if (isWebRuntime()) return Promise.resolve(webDeleteBookmark(id));
+    if (isWebRuntime()) {
+      if (!hasWebCloudSession()) {
+        return Promise.reject(
+          new Error("Connecte-toi pour gérer tes notes sur la version Web."),
+        );
+      }
+      return Promise.resolve(webDeleteBookmark(id));
+    }
     return isTauriRuntime()
       ? tauriInvoke<boolean>("delete_bookmark", { id }).then((deleted) => ({ deleted }))
       : httpJson(`/api/bookmarks/${id}`, { method: "DELETE" });

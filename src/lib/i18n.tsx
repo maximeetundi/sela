@@ -753,6 +753,8 @@ const FR = {
   "billing.amountDueDur": "Montant à débiter ({duration})",
   "billing.okDescDur": "Votre abonnement {plan} est actif pour {duration}. Vos nouveaux quotas IA sont prêts.",
   "billing.renewExtend": "Prolonger l'abonnement",
+  "notes.webAuthTitle": "Connexion requise pour les notes",
+  "notes.webAuthDesc": "Sur la version Web, connecte-toi avec ton compte Sela gratuit pour écrire, enregistrer et synchroniser tes notes et surlignages.",
 } as const;
 
 export type TranslationKey = keyof typeof FR;
@@ -1383,6 +1385,8 @@ const EN: Dict = {
   "billing.amountDueDur": "Amount charged ({duration})",
   "billing.okDescDur": "Your {plan} subscription is active for {duration}. Your new AI quotas are ready.",
   "billing.renewExtend": "Extend subscription",
+  "notes.webAuthTitle": "Sign in to write notes",
+  "notes.webAuthDesc": "On the Web version, sign in with your free Sela account to write, save, and sync your notes and highlights.",
 };
 
 const ES: Dict = {
@@ -1955,6 +1959,8 @@ const ES: Dict = {
   "billing.amountDueDur": "Importe a cobrar ({duration})",
   "billing.okDescDur": "Tu suscripción {plan} está activa durante {duration}. Tus nuevas cuotas de IA están listas.",
   "billing.renewExtend": "Ampliar suscripción",
+  "notes.webAuthTitle": "Inicia sesión para escribir notas",
+  "notes.webAuthDesc": "En la versión Web, inicia sesión con tu cuenta gratuita de Sela para escribir, guardar y sincronizar tus notas y resaltados.",
 };
 
 const PT: Dict = {
@@ -2517,6 +2523,8 @@ const PT: Dict = {
   "billing.amountDueDur": "Valor a cobrar ({duration})",
   "billing.okDescDur": "Sua assinatura {plan} está ativa por {duration}. Suas novas cotas de IA estão prontas.",
   "billing.renewExtend": "Estender assinatura",
+  "notes.webAuthTitle": "Entre para escrever notas",
+  "notes.webAuthDesc": "Na versão Web, entre com sua conta gratuita Sela para escrever, salvar e sincronizar suas notas e destaques.",
 };
 
 const DE: Dict = {
@@ -3081,6 +3089,8 @@ const DE: Dict = {
   "billing.amountDueDur": "Zu zahlender Betrag ({duration})",
   "billing.okDescDur": "Dein {plan}-Abo ist für {duration} aktiv. Deine neuen KI-Kontingente sind bereit.",
   "billing.renewExtend": "Abo verlängern",
+  "notes.webAuthTitle": "Anmelden für Notizen",
+  "notes.webAuthDesc": "In der Web-Version melde dich mit deinem kostenlosen Sela-Konto an, um Notizen und Markierungen zu schreiben, zu speichern und zu synchronisieren.",
 };
 
 const AR: Dict = {
@@ -3645,6 +3655,8 @@ const AR: Dict = {
   "billing.amountDueDur": "المبلغ المستحق ({duration})",
   "billing.okDescDur": "اشتراكك في {plan} نشط لمدة {duration}. حصتك الجديدة جاهزة.",
   "billing.renewExtend": "تمديد الاشتراك",
+  "notes.webAuthTitle": "سجّل الدخول لكتابة الملاحظات",
+  "notes.webAuthDesc": "في نسخة الويب، سجّل الدخول بحساب Sela المجاني لكتابة وحفظ ومزامنة ملاحظاتك وتمييزاتك.",
 };
 
 
@@ -4081,6 +4093,8 @@ const IT: Dict = {
   "billing.amountDueDur": "Importo da addebitare ({duration})",
   "billing.okDescDur": "Il tuo abbonamento {plan} è attivo per {duration}. Le tue nuove quote IA sono pronte.",
   "billing.renewExtend": "Prolunga abbonamento",
+  "notes.webAuthTitle": "Accedi per scrivere note",
+  "notes.webAuthDesc": "Nella versione Web, accedi con il tuo account Sela gratuito per scrivere, salvare e sincronizzare note ed evidenziazioni.",
 };
 
 const RU: Dict = {
@@ -4516,6 +4530,8 @@ const RU: Dict = {
   "billing.amountDueDur": "Сумма к списанию ({duration})",
   "billing.okDescDur": "Ваша подписка {plan} активна на {duration}. Новые лимиты ИИ готовы.",
   "billing.renewExtend": "Продлить подписку",
+  "notes.webAuthTitle": "Войдите, чтобы писать заметки",
+  "notes.webAuthDesc": "В веб-версии войдите в бесплатный аккаунт Sela, чтобы писать, сохранять и синхронизировать заметки и выделения.",
 };
 
 const ZH: Dict = {
@@ -4951,6 +4967,8 @@ const ZH: Dict = {
   "billing.amountDueDur": "应付金额（{duration}）",
   "billing.okDescDur": "您的 {plan} 订阅已激活 {duration}，新的 AI 配额已生效。",
   "billing.renewExtend": "延长订阅",
+  "notes.webAuthTitle": "登录后撰写笔记",
+  "notes.webAuthDesc": "在网页版中，请使用免费的 Sela 账户登录，以撰写、保存并同步你的笔记与高亮。",
 };
 
 const SW: Dict = {
@@ -5386,6 +5404,8 @@ const SW: Dict = {
   "billing.amountDueDur": "Kiasi cha kulipa ({duration})",
   "billing.okDescDur": "Usajili wako wa {plan} uko hai kwa {duration}. Kiasi chako kipya cha AI kiko tayari.",
   "billing.renewExtend": "Ongeza muda wa usajili",
+  "notes.webAuthTitle": "Ingia ili kuandika maelezo",
+  "notes.webAuthDesc": "Kwenye toleo la Wavuti, ingia na akaunti yako ya bure ya Sela ili kuandika, kuhifadhi na kusawazisha maelezo na alama zako.",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {
