@@ -8,6 +8,7 @@ import {
   goalChapterKey,
 } from "../lib/goals";
 import { BookInfo, ReadingGoal } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface GoalBannerProps {
   goal: ReadingGoal;
@@ -36,6 +37,7 @@ export const GoalBanner: React.FC<GoalBannerProps> = ({
   onOpenGoalsModal,
   onDismissActive,
 }) => {
+  const { t } = useI18n();
   const total = getGoalTotalChapters(goal, books);
   const done = getGoalCompletedCount(goal, books);
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
@@ -86,7 +88,7 @@ export const GoalBanner: React.FC<GoalBannerProps> = ({
               </span>
               {!isOnGoalChapter && (
                 <span style={{ color: "var(--text-secondary)" }}>
-                  — arrêté à <strong>{savedBookName} {goal.currentChapter}</strong>
+                  — {t("goals.stoppedAt")} <strong>{savedBookName} {goal.currentChapter}</strong>
                 </span>
               )}
             </div>
@@ -117,10 +119,10 @@ export const GoalBanner: React.FC<GoalBannerProps> = ({
                   borderColor: isCurrentDone ? "var(--green)" : "var(--border-subtle)",
                   color: isCurrentDone ? "var(--green)" : "var(--text-secondary)",
                 }}
-                title={isCurrentDone ? "Décocher ce chapitre" : "Marquer comme lu"}
+                title={isCurrentDone ? t("goals.uncheckTip") : t("goals.markDone")}
               >
                 <Check className="h-3 w-3" />
-                <span className="hidden sm:inline">{isCurrentDone ? "Lu" : "Marquer lu"}</span>
+                <span className="hidden sm:inline">{isCurrentDone ? t("goals.done") : t("goals.markDone")}</span>
               </button>
               <button
                 type="button"
@@ -129,7 +131,7 @@ export const GoalBanner: React.FC<GoalBannerProps> = ({
                 style={{ backgroundColor: "var(--green)" }}
               >
                 <span>
-                  {nextStep ? (isCurrentDone ? "Suivant →" : "Lu → Suivant") : "Terminer ✓"}
+                  {nextStep ? (isCurrentDone ? t("goals.next") : t("goals.doneNext")) : t("goals.finish")}
                 </span>
               </button>
             </>
@@ -143,7 +145,7 @@ export const GoalBanner: React.FC<GoalBannerProps> = ({
               >
                 <CornerUpLeft className="h-3 w-3" />
                 <span>
-                  Reprendre {savedBookName} {goal.currentChapter}
+                  {t("goals.resume", { ref: `${savedBookName} ${goal.currentChapter}` })}
                 </span>
               </button>
               {isCurrentBookInGoal && (
@@ -156,10 +158,10 @@ export const GoalBanner: React.FC<GoalBannerProps> = ({
                     backgroundColor: "var(--bg-elevated)",
                     color: "var(--text-primary)",
                   }}
-                  title="Déplacer le point de reprise de cet objectif sur ce chapitre"
+                  title={t("goals.moveHereTip")}
                 >
                   <MapPin className="h-3 w-3" />
-                  <span className="hidden sm:inline">Déplacer ici</span>
+                  <span className="hidden sm:inline">{t("goals.moveHere")}</span>
                 </button>
               )}
             </>
@@ -175,7 +177,7 @@ export const GoalBanner: React.FC<GoalBannerProps> = ({
               color: "var(--text-primary)",
             }}
           >
-            Objectifs
+            {t("nav.goals")}
           </button>
 
           <button
@@ -183,8 +185,8 @@ export const GoalBanner: React.FC<GoalBannerProps> = ({
             onClick={onDismissActive}
             className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
             style={{ color: "var(--text-secondary)" }}
-            title="Masquer le bandeau (ta progression reste sauvegardée)"
-            aria-label="Masquer le bandeau objectif"
+            title={t("goals.hideBannerTip")}
+            aria-label={t("goals.hideBannerTip")}
           >
             <X className="h-3.5 w-3.5" />
           </button>

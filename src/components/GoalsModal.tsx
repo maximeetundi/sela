@@ -20,6 +20,7 @@ import {
   matchesBookSearch,
 } from "../lib/goals";
 import { BookInfo, ReadingGoal, VersionInfo } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface GoalsModalProps {
   open: boolean;
@@ -50,6 +51,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
   onDeleteGoal,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [view, setView] = useState<"list" | "create">("list");
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -150,12 +152,12 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
     if (editingGoalId) {
       onUpdateGoal(
         editingGoalId,
-        title.trim() || "Mon objectif de lecture",
+        title.trim() || t("goals.defaultName"),
         selectedBookNrs,
         chosenVersion,
       );
     } else {
-      onCreateGoal(title.trim() || "Mon objectif de lecture", selectedBookNrs, chosenVersion);
+      onCreateGoal(title.trim() || t("goals.defaultName"), selectedBookNrs, chosenVersion);
     }
     setEditingGoalId(null);
     setTitle("");
@@ -172,7 +174,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Objectifs de lecture"
+      aria-label={t("goals.title")}
     >
       <div
         className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl border sm:max-w-2xl sm:rounded-3xl"
@@ -194,7 +196,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                 onClick={() => setView("list")}
                 className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"
                 style={{ backgroundColor: "var(--bg-secondary)" }}
-                aria-label="Retour"
+                aria-label={t("common.back")}
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -210,12 +212,12 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
               <h2 className="text-base font-bold leading-tight">
                 {view === "create"
                   ? editingGoalId
-                    ? "Modifier l'objectif"
-                    : "Créer un objectif de lecture"
-                  : "Objectifs de lecture"}
+                    ? t("goals.editTitle")
+                    : t("goals.createTitle")
+                  : t("goals.title")}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Reprise exacte même si tu vas lire d&apos;autres versets ailleurs • 100 % local
+                {t("goals.sub")}
               </p>
             </div>
           </div>
@@ -225,7 +227,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"
             style={{ color: "var(--text-secondary)" }}
-            aria-label="Fermer"
+            aria-label={t("ai.close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -244,7 +246,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
               }}
             >
               <Plus className="h-4 w-4" />
-              <span>Nouvel objectif personnalisé</span>
+              <span>{t("goals.newBtn")}</span>
             </button>
 
             {goals.length === 0 ? (
@@ -257,15 +259,13 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
               >
                 <div>
                   <p className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                    Aucun objectif créé pour l&apos;instant
+                    {t("goals.emptyTitle")}
                   </p>
                   <p
                     className="mx-auto mt-1 max-w-md text-xs leading-relaxed"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    Choisis ce que tu veux lire (toute la Bible, Nouveau Testament, Psaumes ou une
-                    sélection libre). Ton point d&apos;arrêt reste mémorisé indépendamment de tes
-                    autres lectures !
+                    {t("goals.emptyDesc")}
                   </p>
                 </div>
 
@@ -301,7 +301,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                   }}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>Choisir mes propres livres (sélection libre)</span>
+                  <span>{t("goals.pickOwnBooks")}</span>
                 </button>
               </div>
             ) : (
@@ -347,7 +347,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                                   color: "var(--green)",
                                 }}
                               >
-                                Terminé ✓
+                                {t("goals.completed")}
                               </span>
                             ) : (
                               isActive && (
@@ -358,14 +358,14 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                                     color: "var(--green)",
                                   }}
                                 >
-                                  En cours
+                                  {t("goals.inProgress")}
                                 </span>
                               )
                             )}
                           </div>
                           <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
-                            {goal.bookNrs.length} livre{goal.bookNrs.length > 1 ? "s" : ""} •
-                            Arrêté à :{" "}
+                            {t("goals.booksCount", { count: goal.bookNrs.length })} •{" "}
+                            {t("goals.stoppedAt")}{" "}
                             <strong style={{ color: "var(--text-primary)" }}>
                               {savedBookName} {goal.currentChapter}
                             </strong>
@@ -405,7 +405,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                         >
                           <Play className="h-3.5 w-3.5 fill-current" />
                           <span>
-                            Reprendre {savedBookName} {goal.currentChapter}
+                            {t("goals.resume", { ref: `${savedBookName} ${goal.currentChapter}` })}
                           </span>
                         </button>
 
@@ -418,10 +418,10 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                               borderColor: "var(--border-subtle)",
                               color: "var(--text-primary)",
                             }}
-                            title="Modifier le nom ou les livres de cet objectif"
+                            title={t("goals.editTip")}
                           >
                             <Pencil className="h-3 w-3" />
-                            <span className="hidden sm:inline">Modifier</span>
+                            <span className="hidden sm:inline">{t("reader.edit")}</span>
                           </button>
 
                           <button
@@ -446,10 +446,10 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                                   ? "var(--accent)"
                                   : "var(--text-secondary)",
                             }}
-                            title="Recommencer cet objectif à zéro"
+                            title={t("goals.resetTip")}
                           >
                             <RotateCcw className="h-3 w-3" />
-                            <span>{confirmResetId === goal.id ? "Confirmer ?" : "Réinit."}</span>
+                            <span>{confirmResetId === goal.id ? t("common.confirmQ") : t("common.reset")}</span>
                           </button>
 
                           <button
@@ -474,10 +474,10 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                                   ? "var(--accent)"
                                   : "var(--text-secondary)",
                             }}
-                            title="Supprimer cet objectif"
+                            title={t("goals.deleteTip")}
                           >
                             <Trash2 className="h-3 w-3" />
-                            <span>{confirmDeleteId === goal.id ? "Supprimer ?" : ""}</span>
+                            <span>{confirmDeleteId === goal.id ? t("common.deleteQ") : ""}</span>
                           </button>
                         </div>
                       </div>
@@ -499,7 +499,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                   className="mb-2 text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Version de la Bible pour cet objectif
+                  {t("goals.bibleVersion")}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {versions.map((v) => {
@@ -534,7 +534,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                   className="mb-2 text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Modèles rapides
+                  {t("goals.quickTemplates")}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   {GOAL_PRESETS.map((preset) => (
@@ -553,7 +553,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                     >
                       <div className="truncate text-[11px] font-bold">{preset.title}</div>
                       <div className="truncate text-[10px]" style={{ color: "var(--text-muted)" }}>
-                        {preset.bookNrs.length} livre{preset.bookNrs.length > 1 ? "s" : ""}
+                        {t("goals.booksCount", { count: preset.bookNrs.length })}
                       </div>
                     </button>
                   ))}
@@ -567,14 +567,14 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                   className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Nom de l&apos;objectif
+                  {t("goals.nameLabel")}
                 </label>
                 <input
                   id="goal-title-input"
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ex. Tous les Psaumes, Nouveau Testament 2026..."
+                  placeholder={t("goals.namePlaceholder")}
                   className="h-10 w-full rounded-xl border px-3.5 text-sm outline-none focus:border-white/40"
                   style={{
                     backgroundColor: "var(--bg-canvas)",
@@ -591,14 +591,14 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                     className="text-[11px] font-semibold uppercase tracking-wider"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Choisir les livres ({selectedBookNrs.length}/66)
+                    {t("goals.chooseBooks", { count: selectedBookNrs.length })}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {[
-                      { label: "Tout (66)", nrs: effectiveBooks.map((b) => b.book_nr) },
+                      { label: t("goals.allCount", { count: 66 }), nrs: effectiveBooks.map((b) => b.book_nr) },
                       { label: "AT (39)", nrs: atBooks.map((b) => b.book_nr) },
                       { label: "NT (27)", nrs: ntBooks.map((b) => b.book_nr) },
-                      { label: "Vider", nrs: [] },
+                      { label: t("common.clear"), nrs: [] },
                     ].map((btn) => (
                       <button
                         key={btn.label}
@@ -629,7 +629,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                     type="text"
                     value={bookFilter}
                     onChange={(e) => setBookFilter(e.target.value)}
-                    placeholder="Filtrer les livres (ex. Psaumes, Jean, Romains)..."
+                    placeholder={t("goals.filterBooksPlaceholder")}
                     className="w-full bg-transparent text-xs outline-none"
                     style={{ color: "var(--text-primary)" }}
                   />
@@ -638,7 +638,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                       type="button"
                       onClick={() => setBookFilter("")}
                       style={{ color: "var(--text-muted)" }}
-                      aria-label="Effacer le filtre"
+                      aria-label={t("common.clear")}
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -648,7 +648,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                 {/* Résumé visuel des livres choisis (1 à 8) */}
                 {selectedBookNrs.length > 0 && selectedBookNrs.length <= 8 && (
                   <p className="text-[11px]" style={{ color: "var(--green)" }}>
-                    Sélection :{" "}
+                    {t("goals.selectedPrefix")}{" "}
                     <strong>
                       {selectedBookNrs.map((nr) => getBookNameFromList(effectiveBooks, nr)).join(", ")}
                     </strong>
@@ -662,7 +662,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                       className="mb-1.5 text-[11px] font-bold"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      Ancien Testament
+                      {t("companion.oldTestament")}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {filteredAtBooks.map((b) => {
@@ -696,7 +696,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                       className="mb-1.5 text-[11px] font-bold"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      Nouveau Testament
+                      {t("companion.newTestament")}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {filteredNtBooks.map((b) => {
@@ -725,7 +725,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
 
                 {filteredAtBooks.length === 0 && filteredNtBooks.length === 0 && (
                   <p className="py-4 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-                    Aucun livre ne correspond à « {bookFilter} ».
+                    {t("goals.noBookMatch", { q: bookFilter })}
                   </p>
                 )}
               </div>
@@ -737,8 +737,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <span className="text-xs font-semibold tabular-nums" style={{ color: "var(--text-secondary)" }}>
-                {selectedBookNrs.length} livre{selectedBookNrs.length > 1 ? "s" : ""} •{" "}
-                {selectedChaptersCount} chapitre{selectedChaptersCount > 1 ? "s" : ""}
+                {t("goals.summaryCount", { books: selectedBookNrs.length, chapters: selectedChaptersCount })}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -747,7 +746,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                   className="h-9 rounded-full border px-4 text-xs font-semibold hover:bg-white/10"
                   style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
                 >
-                  Annuler
+                  {t("ai.cancel")}
                 </button>
                 <button
                   type="submit"
@@ -758,7 +757,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                     color: "#ffffff",
                   }}
                 >
-                  {editingGoalId ? "Enregistrer les modifications" : "Créer et commencer"}
+                  {editingGoalId ? t("goals.saveChanges") : t("goals.createStart")}
                 </button>
               </div>
             </div>

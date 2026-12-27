@@ -241,7 +241,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (el.paused) {
       setError(null);
       el.play().catch(() => {
-        setError("Audio indisponible (vérifiez la connexion si non téléchargé).");
+        setError(t("audio.errUnavailable"));
       });
     } else {
       el.pause();
@@ -277,7 +277,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }
       }, 250);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Échec téléchargement");
+      setError(e instanceof Error ? e.message : t("audio.errDownload"));
     } finally {
       setDownloading(false);
     }
@@ -345,8 +345,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           if (srcUrl) {
             setError(
               audio?.downloaded
-                ? "Erreur lecture MP3 local."
-                : "Audio distant indisponible hors-ligne.",
+                ? t("audio.errLocalMp3")
+                : t("audio.errRemoteOffline"),
             );
           }
         }}
@@ -384,7 +384,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             type="button"
             onClick={onToggleMinimized}
             className="flex flex-col items-start px-1 text-left"
-            title="Agrandir le lecteur audio"
+            title={t("audio.expand")}
           >
             <span className="flex items-center gap-1.5 text-xs font-bold leading-tight whitespace-nowrap">
               {playing && (
@@ -405,8 +405,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             onClick={onToggleMinimized}
             className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
             style={{ color: "var(--text-primary)" }}
-            title="Agrandir le lecteur audio"
-            aria-label="Agrandir le lecteur audio"
+            title={t("audio.expand")}
+            aria-label={t("audio.expand")}
           >
             <ChevronUp className="h-4 w-4" />
           </button>
@@ -419,8 +419,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             }}
             className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
             style={{ color: "var(--text-secondary)" }}
-            title="Arrêter et fermer"
-            aria-label="Fermer le lecteur"
+            title={t("audio.stopClose")}
+            aria-label={t("audio.closePlayer")}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -452,8 +452,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               onClick={() => skip(-10)}
               className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
               style={{ color: "var(--text-primary)" }}
-              title="Reculer de 10 s"
-              aria-label="Reculer de 10 secondes"
+              title={t("audio.back10")}
+              aria-label={t("audio.back10")}
             >
               <RotateCcw className="h-[19px] w-[19px]" />
               <span className="absolute text-[7px] font-black mt-0.5">10</span>
@@ -465,7 +465,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               disabled={!audio}
               className="flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-95 hover:bg-white/10 disabled:opacity-40"
               style={{ color: "var(--text-primary)" }}
-              aria-label={playing ? "Pause" : "Lire"}
+              aria-label={playing ? t("audio.pause") : t("audio.play")}
             >
               {loading && playing ? (
                 <Loader2 className="h-5 w-5 animate-spin" />
@@ -481,8 +481,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               onClick={() => skip(10)}
               className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
               style={{ color: "var(--text-primary)" }}
-              title="Avancer de 10 s"
-              aria-label="Avancer de 10 secondes"
+              title={t("audio.fwd10")}
+              aria-label={t("audio.fwd10")}
             >
               <RotateCw className="h-[19px] w-[19px]" />
               <span className="absolute text-[7px] font-black mt-0.5">10</span>
@@ -504,7 +504,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                     audioMode === "online" ? "var(--blue-soft)" : "var(--green-soft)",
                   color: audioMode === "online" ? "var(--blue)" : "var(--green)",
                 }}
-                title="Changer le mode audio (En ligne / Hors-ligne)"
+                title={t("audio.toggleModeTip")}
               >
                 {audioMode === "online" ? (
                   <Wifi className="h-3 w-3 shrink-0" />
@@ -525,7 +525,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 backgroundColor: "var(--bg-secondary)",
                 color: playbackRate !== 1 ? "var(--accent)" : "var(--text-primary)",
               }}
-              title="Vitesse audio"
+              title={t("audio.speed")}
             >
               {playbackRate}x
             </button>
@@ -534,8 +534,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               onClick={onToggleMinimized}
               className="flex h-8 w-8 items-center justify-center rounded-full border"
               style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-              title="Réduire la barre (la lecture continue)"
-              aria-label="Réduire la barre"
+              title={t("audio.minimize")}
+              aria-label={t("audio.minimize")}
             >
               <ChevronDown className="h-4 w-4" />
             </button>
@@ -547,7 +547,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               }}
               className="flex h-8 w-8 items-center justify-center rounded-full border"
               style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
-              aria-label="Fermer"
+              aria-label={t("ai.close")}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -588,7 +588,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               onChange={handleSeek}
               className="audio-range flex-1"
               style={{ background: trackBg }}
-              aria-label="Position de lecture"
+              aria-label={t("audio.playbackPos")}
             />
             <span className="w-9 text-[11px] tabular-nums" style={{ color: "var(--text-secondary)" }}>
               {formatTime(duration)}
@@ -610,7 +610,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               onClick={() => setSpeedOpen((o) => !o)}
               className="flex h-9 w-10 items-center justify-center rounded-full text-xs font-bold tabular-nums hover:bg-white/10"
               style={{ color: "var(--text-primary)" }}
-              title="Vitesse de lecture"
+              title={t("audio.speed")}
             >
               {playbackRate}x
             </button>
@@ -654,7 +654,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   audioMode === "online" ? "var(--blue-soft)" : "var(--green-soft)",
                 color: audioMode === "online" ? "var(--blue)" : "var(--green)",
               }}
-              title="Basculer entre le mode En ligne et le mode Hors-ligne"
+              title={t("audio.toggleModeTip")}
             >
               {audioMode === "online" ? (
                 <Wifi className="h-3.5 w-3.5 shrink-0" />
@@ -672,7 +672,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               <span
                 className="flex h-9 w-9 items-center justify-center rounded-full"
                 style={{ color: "var(--green)" }}
-                title="Chapitre disponible hors-ligne"
+                title={t("audio.availableOffline")}
               >
                 <HardDrive className="h-4 w-4" />
               </span>
@@ -684,7 +684,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   disabled={downloading}
                   className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-50"
                   style={{ color: "var(--text-primary)" }}
-                  title="Télécharger ce chapitre hors-ligne"
+                  title={t("audio.downloadChapterTip")}
                 >
                   {downloading ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -701,12 +701,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             data-autoscroll-trigger
             className="flex h-9 items-center justify-center gap-1 rounded-full px-2 hover:bg-white/10"
             style={{ color: autoScrollEnabled ? "var(--accent)" : "var(--text-muted)" }}
-            title={`Défilement automatique : ${autoScrollEnabled ? "actif (cliquer pour arrêter)" : "inactif"} (S)`}
-            aria-label="Défilement automatique"
+            title={t("topbar.autoScrollStatusTip", { state: autoScrollEnabled ? t("topbar.stateOn") : t("topbar.stateOff") })}
+            aria-label={t("nav.autoScroll")}
           >
             <ChevronsDown className="h-4 w-4" />
             <span className="hidden text-[10px] font-bold uppercase tracking-wide md:inline">
-              Défiler
+              {t("audio.scrollShort")}
             </span>
           </button>
 
@@ -715,7 +715,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             onClick={onToggleAutoAdvance}
             className="flex h-9 items-center justify-center gap-1 rounded-full px-2 hover:bg-white/10"
             style={{ color: autoAdvance ? "var(--accent)" : "var(--text-muted)" }}
-            title={`Enchaînement automatique : ${autoAdvance ? "activé" : "désactivé"}`}
+            title={t("audio.autoAdvanceTip", { state: autoAdvance ? t("topbar.stateOn") : t("topbar.stateOff") })}
           >
             <SkipForward className="h-4 w-4" />
             <span className="hidden text-[10px] font-bold uppercase tracking-wide md:inline">
@@ -731,7 +731,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             }}
             className="hidden h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 md:flex"
             style={{ color: "var(--text-primary)" }}
-            title="Volume"
+            title={t("audio.volume")}
           >
             {muted || volume === 0 ? (
               <VolumeX className="h-4 w-4" />
@@ -748,8 +748,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               borderColor: "var(--border-subtle)",
               color: "var(--text-primary)",
             }}
-            title="Réduire la barre (la lecture continue)"
-            aria-label="Réduire la barre"
+            title={t("audio.minimize")}
+            aria-label={t("audio.minimize")}
           >
             <ChevronDown className="h-4 w-4" />
           </button>
@@ -765,8 +765,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               borderColor: "var(--border-subtle)",
               color: "var(--text-secondary)",
             }}
-            title="Fermer le lecteur"
-            aria-label="Fermer le lecteur"
+            title={t("audio.closePlayer")}
+            aria-label={t("audio.closePlayer")}
           >
             <X className="h-4 w-4" />
           </button>

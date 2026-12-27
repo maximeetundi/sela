@@ -269,13 +269,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   const renderSettingsContent = (closeFn: () => void) => (
     <div className="space-y-3.5">
       <div className="flex items-center justify-between px-1">
-        <span className="text-[15px] font-bold">Paramètres de lecture</span>
+        <span className="text-[15px] font-bold">{t("topbar.readingSettings")}</span>
         <button
           type="button"
           onClick={closeFn}
           className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
           style={{ color: "var(--text-secondary)" }}
-          aria-label="Fermer"
+          aria-label={t("ai.close")}
         >
           <X className="h-4 w-4" />
         </button>
@@ -285,7 +285,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="space-y-2">
         <div className="flex items-center justify-between px-1 text-xs">
           <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
-            Taille des écritures
+            {t("topbar.fontSize")}
           </span>
           <span className="font-bold tabular-nums">{settings.fontSize}px</span>
         </div>
@@ -296,8 +296,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={() => onUpdateSettings({ fontSize: Math.max(14, settings.fontSize - 1) })}
             className="flex h-9 w-11 shrink-0 items-center justify-center rounded-full font-bold transition-colors hover:opacity-85"
             style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)" }}
-            title="Réduire la taille"
-            aria-label="Réduire la taille"
+            title={t("topbar.reduceSize")}
+            aria-label={t("topbar.reduceSize")}
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
@@ -316,15 +316,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                 ((settings.fontSize - 14) / (32 - 14)) * 100
               }%, var(--border-subtle) 100%)`,
             }}
-            aria-label="Taille des écritures"
+            aria-label={t("topbar.fontSize")}
           />
           <button
             type="button"
             onClick={() => onUpdateSettings({ fontSize: Math.min(32, settings.fontSize + 1) })}
             className="flex h-9 w-11 shrink-0 items-center justify-center rounded-full font-bold transition-colors hover:opacity-85"
             style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)" }}
-            title="Agrandir la taille"
-            aria-label="Agrandir la taille"
+            title={t("topbar.increaseSize")}
+            aria-label={t("topbar.increaseSize")}
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
@@ -512,7 +512,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           }
           className="flex h-11 w-full items-center justify-between px-4 text-xs font-medium sm:text-sm"
         >
-          <span>Un verset par ligne</span>
+          <span>{t("topbar.oneVersePerLine")}</span>
           <span
             className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
             style={{
@@ -547,7 +547,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       >
         <span className="flex items-center gap-2">
           <ChevronsDown className="h-4 w-4" />
-          Défilement automatique
+          {t("nav.autoScroll")}
         </span>
         <ChevronRight className="h-4 w-4 opacity-70" />
       </button>
@@ -572,7 +572,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 backgroundColor: "var(--bg-elevated)",
                 color: "var(--text-primary)",
               }}
-              title="Rechercher ou changer de chapitre (/)"
+              title={t("topbar.searchOrChapterTip")}
             >
               <Search className="h-4 w-4 shrink-0" style={{ color: "var(--text-secondary)" }} />
               <span className="truncate font-medium">{currentRefLabel}</span>
@@ -602,7 +602,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       type="text"
                       value={comboQuery}
                       onChange={(e) => setComboQuery(e.target.value)}
-                      placeholder="Ex. Jean 3, Psaume 23, amour..."
+                      placeholder={t("topbar.comboPlaceholder")}
                       className="w-full bg-transparent text-sm font-medium outline-none"
                       style={{ color: "var(--text-primary)" }}
                     />
@@ -610,7 +610,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       type="submit"
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/10"
                       style={{ color: "var(--text-primary)" }}
-                      aria-label="Aller"
+                      aria-label={t("topbar.go")}
                     >
                       <ArrowRight className="h-4 w-4" />
                     </button>
@@ -620,7 +620,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     onClick={() => setComboOpen(false)}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
                     style={{ color: "var(--text-secondary)" }}
-                    aria-label="Fermer"
+                    aria-label={t("ai.close")}
                   >
                     <X className="h-5 w-5" />
                   </button>
@@ -645,7 +645,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         className="text-xs font-medium hover:underline"
                         style={{ color: "var(--text-secondary)" }}
                       >
-                        Tous les livres
+                        {t("topbar.allBooks")}
                       </button>
                     </div>
 
@@ -661,7 +661,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                           backgroundColor: "var(--bg-tile)",
                           color: "var(--text-primary)",
                         }}
-                        title="À propos de ce livre"
+                        title={t("topbar.aboutThisBook")}
                       >
                         <Info className="h-4 w-4" />
                       </button>
@@ -764,7 +764,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   >
                     <Search className="h-4 w-4" />
                     <span>
-                      Voir tous les résultats pour « {comboQuery.trim() || currentRefLabel} »
+                      {t("topbar.seeAllResults", { q: comboQuery.trim() || currentRefLabel })}
                     </span>
                   </button>
                 </div>
@@ -780,8 +780,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: "var(--border-control)",
               color: "var(--text-primary)",
             }}
-            title="Choisir un livre (B)"
-            aria-label="Choisir un livre"
+            title={t("topbar.chooseBookTip")}
+            aria-label={t("topbar.chooseBook")}
           >
             <BookOpen className="h-4 w-4" />
           </button>
@@ -797,7 +797,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: "var(--border-control)",
               color: "var(--text-primary)",
             }}
-            title="Changer de traduction ou ajouter d'autres langues (gratuit)"
+            title={t("topbar.changeVersionTip")}
           >
             {activeVersion?.short_name ?? currentVersion.toUpperCase()}
           </button>
@@ -812,8 +812,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 borderColor: parallelEnabled ? "var(--inverse-bg)" : "var(--border-control)",
                 color: parallelEnabled ? "var(--inverse-fg)" : "var(--text-primary)",
               }}
-              title="Mode parallèle (comparer plusieurs versions)"
-              aria-label="Comparer en parallèle"
+              title={t("topbar.parallelModeTip")}
+              aria-label={t("nav.compareParallel")}
             >
               <Columns2 className="h-4 w-4" />
             </button>
@@ -827,8 +827,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: "var(--border-control)",
               color: "var(--blue)",
             }}
-            title="Étudier ce chapitre entier avec l'IA"
-            aria-label="Étudier ce chapitre entier avec l'IA"
+            title={t("topbar.studyChapterAi")}
+            aria-label={t("topbar.studyChapterAi")}
           >
             <Sparkles className="h-4 w-4" />
           </button>
@@ -842,8 +842,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: audioVisible ? "var(--inverse-bg)" : "var(--border-control)",
               color: audioVisible ? "var(--inverse-fg)" : "var(--text-primary)",
             }}
-            title="Lecteur audio"
-            aria-label="Lecteur audio"
+            title={t("topbar.audioPlayer")}
+            aria-label={t("topbar.audioPlayer")}
           >
             <Headphones className="h-4 w-4" />
           </button>
@@ -858,8 +858,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: autoScrollEnabled ? "var(--inverse-bg)" : "var(--border-control)",
               color: autoScrollEnabled ? "var(--inverse-fg)" : "var(--text-primary)",
             }}
-            title={`Défilement automatique : ${autoScrollEnabled ? "actif" : "inactif"} (S)`}
-            aria-label="Défilement automatique"
+            title={t("topbar.autoScrollStatusTip", { state: autoScrollEnabled ? t("topbar.stateOn") : t("topbar.stateOff") })}
+            aria-label={t("nav.autoScroll")}
           >
             <ChevronsDown className="h-4 w-4" />
           </button>
@@ -873,8 +873,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: companionOpen ? "var(--inverse-bg)" : "var(--border-control)",
               color: companionOpen ? "var(--inverse-fg)" : "var(--text-primary)",
             }}
-            title="Panneau Explorer & Notes (C)"
-            aria-label="Panneau Explorer & Notes"
+            title={t("topbar.companionTip")}
+            aria-label={t("topbar.companionTip")}
           >
             <PanelRight className="h-4 w-4" />
           </button>
@@ -892,8 +892,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: aaOpen ? "var(--inverse-bg)" : "var(--border-control)",
               color: aaOpen ? "var(--inverse-fg)" : "var(--text-primary)",
             }}
-            title="Taille des écritures, police, thème et affichage"
-            aria-label="Paramètres de lecture"
+            title={t("topbar.displaySettingsTip")}
+            aria-label={t("topbar.readingSettings")}
           >
             Aa
           </button>
@@ -906,8 +906,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: "var(--border-control)",
               color: "var(--text-primary)",
             }}
-            title={`Thème : ${settings.theme === "dark" ? "Sombre" : settings.theme === "light" ? "Clair" : "Sépia"}`}
-            aria-label="Changer le thème"
+            title={t("topbar.themeTip", { theme: settings.theme === "dark" ? t("theme.dark") : settings.theme === "light" ? t("theme.light") : t("theme.sepia") })}
+            aria-label={t("topbar.changeTheme")}
           >
             {settings.theme === "dark" ? (
               <Sun className="h-4 w-4" />
@@ -930,8 +930,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 borderColor: "var(--border-control)",
                 color: "var(--text-primary)",
               }}
-              title="Plus d'options & paramètres"
-              aria-label="Plus d'options"
+              title={t("topbar.moreOptionsTip")}
+              aria-label={t("topbar.moreOptions")}
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
@@ -1060,24 +1060,24 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {moreView === "shortcuts" && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between px-1 pb-1">
-                      <span className="text-sm font-bold">Raccourcis clavier</span>
+                      <span className="text-sm font-bold">{t("topbar.shortcuts")}</span>
                       <button
                         type="button"
                         onClick={() => setMoreView("menu")}
                         className="text-xs hover:underline"
                         style={{ color: "var(--text-secondary)" }}
                       >
-                        Retour
+                        {t("topbar.back")}
                       </button>
                     </div>
                     {[
-                      ["/", "Rechercher / changer chapitre"],
-                      ["Ctrl+A", "Sélectionner tout le chapitre"],
-                      ["B", "Ouvrir les livres"],
-                      ["C", "Afficher / masquer Explorer"],
-                      ["S", "Défilement automatique"],
-                      ["← / →", "Chapitre précédent / suivant"],
-                      ["Espace", "Lecture / pause audio"],
+                      ["/", t("topbar.shortcutSearch")],
+                      ["Ctrl+A", t("topbar.shortcutSelectAll")],
+                      ["B", t("topbar.shortcutBooks")],
+                      ["C", t("topbar.shortcutCompanion")],
+                      ["S", t("topbar.shortcutAutoScroll")],
+                      ["← / →", t("topbar.shortcutArrows")],
+                      ["Space", t("topbar.shortcutSpace")],
                     ].map(([k, label]) => (
                       <div key={k} className="flex items-center justify-between text-xs px-1 py-1">
                         <span style={{ color: "var(--text-secondary)" }}>{label}</span>
@@ -1157,8 +1157,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onOpenMobileMenu}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:opacity-90"
             style={{ backgroundColor: "var(--bg-elevated)", color: "var(--text-primary)" }}
-            aria-label="Ouvrir le menu"
-            title="Menu"
+            aria-label={t("nav.openMenu")}
+            title={t("nav.menu")}
           >
             <Menu className="h-[18px] w-[18px]" />
           </button>
@@ -1168,7 +1168,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onOpenBooksModal}
             className="flex h-9 min-w-0 max-w-[118px] items-center gap-1 rounded-full px-2.5 text-sm font-bold transition-colors hover:opacity-90 sm:max-w-[220px] sm:px-3"
             style={{ backgroundColor: "var(--bg-elevated)", color: "var(--text-primary)" }}
-            title="Choisir un livre ou un chapitre"
+            title={t("topbar.chooseBookChapter")}
           >
             <span className="truncate">{currentRefLabel}</span>
             <ChevronDown className="h-4 w-4 shrink-0" />
@@ -1181,7 +1181,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onOpenVersionsModal}
             className="h-7 rounded-full border px-2 text-[11px] font-bold transition-colors hover:bg-white/10 sm:h-8 sm:px-2.5 sm:text-xs"
             style={{ borderColor: "var(--border-control)", color: "var(--text-primary)" }}
-            title="Versions & langues"
+            title={t("topbar.versionsAndLangs")}
           >
             {activeVersion?.short_name ?? currentVersion.toUpperCase()}
           </button>
@@ -1194,8 +1194,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: audioVisible ? "var(--inverse-bg)" : "var(--border-control)",
               color: audioVisible ? "var(--inverse-fg)" : "var(--text-primary)",
             }}
-            aria-label="Audio"
-            title="Lecteur audio"
+            aria-label={t("nav.audioShort")}
+            title={t("topbar.audioPlayer")}
           >
             <Headphones className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
@@ -1209,8 +1209,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: autoScrollEnabled ? "var(--inverse-bg)" : "var(--border-control)",
               color: autoScrollEnabled ? "var(--inverse-fg)" : "var(--text-primary)",
             }}
-            aria-label="Défilement automatique"
-            title={`Défilement automatique : ${autoScrollEnabled ? "actif" : "inactif"}`}
+            aria-label={t("nav.autoScroll")}
+            title={t("topbar.autoScrollStatusTip", { state: autoScrollEnabled ? t("topbar.stateOn") : t("topbar.stateOff") })}
           >
             <ChevronsDown className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
@@ -1222,8 +1222,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: "var(--border-control)",
               color: "var(--blue)",
             }}
-            aria-label="Étudier ce chapitre avec l'IA"
-            title="Étudier ce chapitre entier avec l'IA"
+            aria-label={t("topbar.studyChapterAi")}
+            title={t("topbar.studyChapterAi")}
           >
             <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
@@ -1237,8 +1237,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: aaOpen ? "var(--inverse-bg)" : "var(--border-control)",
               color: aaOpen ? "var(--inverse-fg)" : "var(--text-primary)",
             }}
-            aria-label="Taille des écritures"
-            title="Taille des écritures & affichage"
+            aria-label={t("topbar.fontSize")}
+            title={t("topbar.displaySettingsTip")}
           >
             Aa
           </button>
@@ -1250,8 +1250,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               borderColor: "var(--border-control)",
               color: "var(--text-primary)",
             }}
-            title={`Thème : ${settings.theme === "dark" ? "Sombre" : settings.theme === "light" ? "Clair" : "Sépia"}`}
-            aria-label="Changer le thème"
+            title={t("topbar.themeTip", { theme: settings.theme === "dark" ? t("theme.dark") : settings.theme === "light" ? t("theme.light") : t("theme.sepia") })}
+            aria-label={t("topbar.changeTheme")}
           >
             {settings.theme === "dark" ? (
               <Sun className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

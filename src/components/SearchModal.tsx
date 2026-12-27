@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Loader2, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { SearchResult } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface SearchModalProps {
   open: boolean;
@@ -43,6 +44,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onJump,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<"all" | "AT" | "NT">("all");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -118,7 +120,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Rechercher dans ${versionShortName} (ex. lumière, berger, paix)...`}
+            placeholder={t("search.placeholder", { version: versionShortName })}
             className="w-full bg-transparent text-sm outline-none sm:text-base"
             style={{ color: "var(--text-primary)" }}
           />
@@ -133,7 +135,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             onClick={onClose}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
             style={{ backgroundColor: "var(--bg-surface)", color: "var(--text-secondary)" }}
-            aria-label="Fermer"
+            aria-label={t("ai.close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -147,9 +149,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           <div className="flex gap-1.5">
             {(
               [
-                ["all", "Toute la Bible"],
-                ["AT", "Ancien T."],
-                ["NT", "Nouveau T."],
+                ["all", t("search.scopeAll")],
+                ["AT", t("search.scopeOT")],
+                ["NT", t("search.scopeNT")],
               ] as const
             ).map(([id, label]) => {
               const active = scope === id;
@@ -171,7 +173,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           </div>
           {searched && (
             <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-              {results.length} résultat{results.length > 1 ? "s" : ""}
+              {t("search.resultsCount", { count: results.length })}
               {results.length === 80 ? "+" : ""}
             </span>
           )}
@@ -181,13 +183,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         <div className="flex-1 overflow-y-auto p-3">
           {!searched && !loading && (
             <div className="py-14 text-center text-sm" style={{ color: "var(--text-muted)" }}>
-              Tapez au moins 2 caractères pour lancer une recherche instantanée hors-ligne (FTS5).
+              {t("search.hint")}
             </div>
           )}
 
           {searched && results.length === 0 && !loading && (
             <div className="py-14 text-center text-sm" style={{ color: "var(--text-muted)" }}>
-              Aucun verset trouvé pour « {query} ».
+              {t("search.empty", { q: query })}
             </div>
           )}
 

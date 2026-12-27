@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { ReaderSettings } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface AutoScrollPopoverProps {
   open: boolean;
@@ -24,10 +25,10 @@ interface AutoScrollPopoverProps {
 }
 
 const PRESETS = [
-  { label: "Lent", speed: 18 },
-  { label: "Normal", speed: 32 },
-  { label: "Rapide", speed: 55 },
-  { label: "Très rapide", speed: 85 },
+  { key: "scroll.slow" as const, speed: 18 },
+  { key: "scroll.normal" as const, speed: 32 },
+  { key: "scroll.fast" as const, speed: 55 },
+  { key: "scroll.veryFast" as const, speed: 85 },
 ];
 
 export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
@@ -42,6 +43,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
   onUpdateSettings,
   onClose,
 }) => {
+  const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -88,14 +90,14 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
             className="h-4 w-4"
             style={{ color: enabled ? "var(--accent)" : "var(--text-primary)" }}
           />
-          <h3 className="text-[15px] font-bold">Défilement automatique</h3>
+          <h3 className="text-[15px] font-bold">{t("nav.autoScroll")}</h3>
         </div>
         <button
           type="button"
           onClick={onClose}
           className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
           style={{ color: "var(--text-secondary)" }}
-          aria-label="Fermer"
+          aria-label={t("ai.close")}
         >
           <X className="h-4 w-4" />
         </button>
@@ -114,12 +116,12 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
         {enabled ? (
           <>
             <Pause className="h-4 w-4 fill-current" />
-            <span>{manualPaused ? "En pause (scroll manuel) — Arrêter" : "Arrêter le défilement"}</span>
+            <span>{manualPaused ? t("scroll.pausedStop") : t("scroll.stop")}</span>
           </>
         ) : (
           <>
             <Play className="h-4 w-4 fill-current" />
-            <span>Démarrer le défilement</span>
+            <span>{t("scroll.start")}</span>
           </>
         )}
       </button>
@@ -131,8 +133,8 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
       >
         {(
           [
-            ["sync_audio", "Suivre l'audio"],
-            ["manual", "Vitesse fixe"],
+            ["sync_audio", t("scroll.followAudio")],
+            ["manual", t("scroll.fixedSpeed")],
           ] as const
         ).map(([id, label]) => {
           const active = settings.autoScrollMode === id;
@@ -157,7 +159,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
       <div className="mb-4 space-y-2.5">
         <div className="flex items-center justify-between text-xs gap-2">
           <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
-            {isSyncActive ? "Ajustement fin" : "Vitesse de défilement"}
+            {isSyncActive ? t("scroll.fineTune") : t("scroll.speedLabel")}
           </span>
           <span className="flex items-center gap-1.5 font-bold tabular-nums" style={{ color: "var(--text-primary)" }}>
             {audioPlaying && settings.playbackRate !== 1 && (
@@ -187,7 +189,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
               ((settings.autoScrollSpeed - 8) / (240 - 8)) * 100
             }%, var(--border-subtle) 100%)`,
           }}
-          aria-label="Vitesse de défilement"
+          aria-label={t("scroll.speedLabel")}
         />
 
         <div className="grid grid-cols-4 gap-1.5">
@@ -195,7 +197,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
             const active = Math.abs(settings.autoScrollSpeed - p.speed) <= 3;
             return (
               <button
-                key={p.label}
+                key={p.key}
                 type="button"
                 onClick={() => onUpdateSettings({ autoScrollSpeed: p.speed })}
                 className="rounded-lg py-1.5 text-[11px] font-semibold transition-colors"
@@ -205,7 +207,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
                   border: active ? "1px solid var(--border-strong)" : "1px solid transparent",
                 }}
               >
-                {p.label}
+                {t(p.key)}
               </button>
             );
           })}
@@ -225,7 +227,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
           className="flex h-12 w-full items-center justify-between gap-2 border-b px-3.5 text-left text-xs font-medium"
           style={{ borderColor: "var(--border-subtle)" }}
         >
-          <span>Arrêter au scroll manuel</span>
+          <span>{t("scroll.stopOnManual")}</span>
           <span
             className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
             style={{
@@ -254,7 +256,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
           }
           className="flex h-12 w-full items-center justify-between gap-2 px-3.5 text-left text-xs font-medium"
         >
-          <span>Chapitre suivant en bas</span>
+          <span>{t("scroll.nextChapterBottom")}</span>
           <span
             className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
             style={{
@@ -301,6 +303,7 @@ export const AutoScrollMiniPill: React.FC<AutoScrollMiniPillProps> = ({
   onOpenSettings,
   onStop,
 }) => {
+  const { t } = useI18n();
   if (!visible) return null;
 
   return (
@@ -320,7 +323,7 @@ export const AutoScrollMiniPill: React.FC<AutoScrollMiniPillProps> = ({
           style={{ backgroundColor: manualPaused ? "#f59e0b" : "var(--accent)" }}
         />
         <span className="hidden sm:inline" style={{ color: "var(--text-secondary)" }}>
-          {manualPaused ? "Pause manuelle" : "Défilement"}
+          {manualPaused ? t("scroll.manualPaused") : t("scroll.short")}
         </span>
         <span className="tabular-nums font-bold">{effectiveSpeed} px/s</span>
       </span>
@@ -330,8 +333,8 @@ export const AutoScrollMiniPill: React.FC<AutoScrollMiniPillProps> = ({
         onClick={() => onChangeSpeed(Math.max(8, speedSetting - 8))}
         className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
         style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)" }}
-        title="Ralentir"
-        aria-label="Ralentir le défilement"
+        title={t("scroll.slower")}
+        aria-label={t("scroll.slower")}
       >
         <Minus className="h-3.5 w-3.5" />
       </button>
@@ -341,8 +344,8 @@ export const AutoScrollMiniPill: React.FC<AutoScrollMiniPillProps> = ({
         onClick={() => onChangeSpeed(Math.min(240, speedSetting + 8))}
         className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
         style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-primary)" }}
-        title="Accélérer"
-        aria-label="Accélérer le défilement"
+        title={t("scroll.faster")}
+        aria-label={t("scroll.faster")}
       >
         <Plus className="h-3.5 w-3.5" />
       </button>
@@ -353,8 +356,8 @@ export const AutoScrollMiniPill: React.FC<AutoScrollMiniPillProps> = ({
         onClick={onOpenSettings}
         className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
         style={{ color: "var(--text-primary)" }}
-        title="Régler le défilement automatique"
-        aria-label="Régler le défilement automatique"
+        title={t("scroll.settingsTip")}
+        aria-label={t("scroll.settingsTip")}
       >
         <SlidersHorizontal className="h-3.5 w-3.5" />
       </button>
@@ -364,8 +367,8 @@ export const AutoScrollMiniPill: React.FC<AutoScrollMiniPillProps> = ({
         onClick={onStop}
         className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:opacity-90"
         style={{ backgroundColor: "var(--accent)" }}
-        title="Arrêter le défilement (S)"
-        aria-label="Arrêter le défilement"
+        title={`${t("scroll.stop")} (S)`}
+        aria-label={t("scroll.stop")}
       >
         <X className="h-3.5 w-3.5" />
       </button>

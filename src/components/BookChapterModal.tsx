@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Headphones, Info, Search, X } from "lucide-react";
 import { BookInfo } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface BookChapterModalProps {
   open: boolean;
@@ -21,6 +22,7 @@ export const BookChapterModal: React.FC<BookChapterModalProps> = ({
   onOpenBookInfo,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const [selectedBookNr, setSelectedBookNr] = useState<number>(currentBookNr);
   const [mobileShowChapters, setMobileShowChapters] = useState(false);
@@ -149,7 +151,7 @@ export const BookChapterModal: React.FC<BookChapterModalProps> = ({
                 type="text"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filtrer un livre..."
+                placeholder={t("books.filterPlaceholder")}
                 className="w-full bg-transparent text-sm outline-none"
                 style={{ color: "var(--text-primary)" }}
               />
@@ -159,15 +161,15 @@ export const BookChapterModal: React.FC<BookChapterModalProps> = ({
               onClick={onClose}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full md:hidden"
               style={{ backgroundColor: "var(--bg-elevated)", color: "var(--text-primary)" }}
-              aria-label="Fermer"
+              aria-label={t("ai.close")}
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
           <div className="flex-1 overflow-y-auto px-3 pb-5 pt-2">
-            {renderBookGroup("Ancien Testament", atBooks)}
-            {renderBookGroup("Nouveau Testament", ntBooks)}
+            {renderBookGroup(t("companion.oldTestament"), atBooks)}
+            {renderBookGroup(t("companion.newTestament"), ntBooks)}
           </div>
         </div>
 
@@ -185,12 +187,12 @@ export const BookChapterModal: React.FC<BookChapterModalProps> = ({
                 onClick={() => setMobileShowChapters(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-full md:hidden"
                 style={{ backgroundColor: "var(--bg-secondary)" }}
-                aria-label="Retour"
+                aria-label={t("common.back")}
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <h2 className="text-xl font-bold" style={{ color: "var(--text-primary)" }}>
-                {selectedBook?.name ?? "Livre"}
+                {selectedBook?.name ?? t("books.bookFallback")}
               </h2>
             </div>
 
@@ -199,7 +201,7 @@ export const BookChapterModal: React.FC<BookChapterModalProps> = ({
               onClick={onClose}
               className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10"
               style={{ color: "var(--text-secondary)" }}
-              aria-label="Fermer"
+              aria-label={t("ai.close")}
             >
               <X className="h-5 w-5" />
             </button>
@@ -222,7 +224,7 @@ export const BookChapterModal: React.FC<BookChapterModalProps> = ({
                   }}
                 >
                   <Info className="h-4 w-4" />
-                  <span>À propos de {selectedBook.name}</span>
+                  <span>{t("books.aboutBook", { book: selectedBook.name })}</span>
                 </button>
               )}
 

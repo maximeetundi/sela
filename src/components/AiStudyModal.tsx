@@ -914,7 +914,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
       if (e instanceof CloudApiError && e.quota) {
         onQuotaUpdated?.(e.quota);
       }
-      setError(e instanceof Error ? e.message : "Erreur lors de l'appel à l'IA.");
+      setError(e instanceof Error ? e.message : t("ai.errCall"));
       setLastFailedSend({
         prompt: cleanPrompt,
         mode: selectedMode,
@@ -1114,7 +1114,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
           onClick={() => setMobileDrawerOpen(false)}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl hover:bg-white/10 md:hidden"
           style={{ color: "var(--text-secondary)" }}
-          aria-label="Fermer l'historique"
+          aria-label={t("ai.closeHistory")}
         >
           <X className="h-4 w-4" />
         </button>
@@ -1168,8 +1168,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             onClick={openCreateProjectForm}
             className="flex h-6 w-6 items-center justify-center rounded-lg hover:bg-white/10"
             style={{ color: "var(--text-secondary)" }}
-            title="Nouveau projet / groupe de méditation"
-            aria-label="Nouveau projet"
+            title={t("ai.newProjTip")}
+            aria-label={t("ai.newProject")}
           >
             <FolderPlus className="h-3.5 w-3.5" />
           </button>
@@ -1236,8 +1236,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                       openEditProjectForm(proj);
                     }}
                     className="flex h-5 w-5 items-center justify-center rounded hover:bg-white/10"
-                    title="Modifier le projet"
-                    aria-label="Modifier le projet"
+                    title={t("ai.editProject")}
+                    aria-label={t("ai.editProject")}
                   >
                     <Pencil className="h-2.5 w-2.5" />
                   </button>
@@ -1249,8 +1249,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     }}
                     className="flex h-5 w-5 items-center justify-center rounded hover:bg-white/10"
                     style={{ color: "var(--accent)" }}
-                    title="Supprimer le projet (conserve les chats)"
-                    aria-label="Supprimer le projet"
+                    title={t("ai.deleteProjTip")}
+                    aria-label={t("ai.delete")}
                   >
                     <Trash2 className="h-2.5 w-2.5" />
                   </button>
@@ -1275,8 +1275,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             />
             <p className="text-xs" style={{ color: "var(--text-muted)" }}>
               {historySearch
-                ? "Aucune conversation trouvée."
-                : "Tes conversations précédentes apparaîtront ici."}
+                ? t("ai.noConvFound")
+                : t("ai.emptyHistory")}
             </p>
           </div>
         ) : (
@@ -1380,8 +1380,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                                 }}
                                 className="flex h-6 w-6 items-center justify-center rounded-md hover:bg-white/10"
                                 style={{ color: "var(--accent)" }}
-                                title="Supprimer"
-                                aria-label="Supprimer"
+                                title={t("ai.delete")}
+                                aria-label={t("ai.delete")}
                               >
                                 <Trash2 className="h-3 w-3" />
                               </button>
@@ -1444,7 +1444,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             }
           }}
           className="flex items-center gap-2 rounded-full pl-2.5 pr-3 py-1.5 text-left"
-          title="Revenir à la conversation IA"
+          title={t("ai.backToConv")}
         >
           <span
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
@@ -1465,7 +1465,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
             </span>
             <span className="block text-[10px]" style={{ color: "var(--text-muted)" }}>
               {loading
-                ? "Réflexion en cours..."
+                ? t("ai.thinkingSimple")
                 : `${messages.length} msg • Cliquer pour reprendre`}
             </span>
           </span>
@@ -1475,8 +1475,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
           onClick={onClose}
           className="mr-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
           style={{ color: "var(--text-secondary)" }}
-          title="Fermer la conversation"
-          aria-label="Fermer la conversation"
+          title={t("ai.closeConv")}
+          aria-label={t("ai.closeConv")}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -1560,7 +1560,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
               type="button"
               className="flex-1 bg-black/55"
               onClick={() => setMobileDrawerOpen(false)}
-              aria-label="Fermer l'historique"
+              aria-label={t("ai.closeHistory")}
             />
           </div>
         )}
@@ -1581,7 +1581,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-white/10 lg:hidden"
                   style={{ color: "var(--text-primary)" }}
                   title="Menu Sela"
-                  aria-label="Ouvrir le menu"
+                  aria-label={t("nav.openMenu")}
                 >
                   <Menu className="h-[18px] w-[18px]" />
                 </button>
@@ -1597,7 +1597,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     borderColor: "var(--border-subtle)",
                     color: "var(--text-primary)",
                   }}
-                  title="Revenir à la lecture biblique"
+                  title={t("ai.backToBible")}
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Bible</span>
@@ -1632,8 +1632,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   isDockedMode ? "" : "md:hidden"
                 }`}
                 style={{ color: "var(--text-secondary)" }}
-                title="Historique des conversations"
-                aria-label="Ouvrir l'historique"
+                title={t("ai.openHistory")}
+                aria-label={t("ai.openHistory")}
               >
                 <PanelLeft className="h-4 w-4" />
                 {conversations.length > 0 && (
@@ -1649,7 +1649,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                 type="button"
                 onClick={cloudSession ? onOpenSettings : (onOpenAuth ?? onOpenSettings)}
                 className="flex h-9 min-w-0 items-center gap-2 rounded-xl px-2.5 text-left transition-colors hover:bg-white/10"
-                title={cloudSession ? "Changer de modèle ou voir ton quota IA" : "Se connecter pour utiliser l'IA"}
+                title={cloudSession ? t("ai.modelQuotaTip") : t("ai.signInToUseAi")}
               >
                 <span
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
@@ -1688,8 +1688,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     borderColor: "var(--border-subtle)",
                     color: "var(--text-secondary)",
                   }}
-                  title="Ancrer le chat flottant sur le côté droit pour lire la Bible à côté"
-                  aria-label="Ancrer en côté"
+                  title={t("ai.dockTip")}
+                  aria-label={t("ai.dockRight")}
                 >
                   <PanelRight className="h-3.5 w-3.5" />
                   <span className="hidden xl:inline">{t("ai.dockRight")}</span>
@@ -1710,12 +1710,12 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   }}
                   title={
                     isPageMode
-                      ? "Passer en fenêtre flottante centrée"
+                      ? t("ai.toFloatingTip")
                       : isDockedMode
-                        ? "Agrandir la fenêtre de chat"
-                        : "Ouvrir le chat dans sa propre page"
+                        ? t("ai.expandWindowTip")
+                        : t("ai.openPageTip")
                   }
-                  aria-label={isPageMode ? "Mode flottant" : isDockedMode ? "Agrandir" : "Pleine page"}
+                  aria-label={isPageMode ? t("ai.floating") : isDockedMode ? t("ai.expandWindowTip") : t("ai.fullPage")}
                 >
                   {isPageMode ? (
                     <>
@@ -1738,8 +1738,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   onClick={() => onChangeDisplayMode("minimized")}
                   className="flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10"
                   style={{ color: "var(--text-secondary)" }}
-                  title="Réduire en bulle flottante"
-                  aria-label="Réduire en bulle flottante"
+                  title={t("ai.minimizeBubbleTip")}
+                  aria-label={t("ai.minimizeBubbleTip")}
                 >
                   <Minus className="h-4 w-4" />
                 </button>
@@ -1749,8 +1749,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                 onClick={startNewConversation}
                 className="flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10"
                 style={{ color: "var(--text-secondary)" }}
-                title="Nouvelle conversation"
-                aria-label="Nouvelle conversation"
+                title={t("ai.newConversation")}
+                aria-label={t("ai.newConversation")}
               >
                 <SquarePen className="h-4 w-4" />
               </button>
@@ -1760,7 +1760,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   onClick={onClose}
                   className="flex h-8 w-8 items-center justify-center rounded-xl hover:bg-white/10"
                   style={{ color: "var(--text-secondary)" }}
-                  aria-label="Fermer"
+                  aria-label={t("ai.close")}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1793,7 +1793,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   </span>
                   {isChapterScope && (
                     <span className="text-[10px] font-bold" style={{ color: "var(--blue)" }}>
-                      • Chapitre entier
+                      • {t("ai.wholeChapterBadge")}
                     </span>
                   )}
                   {showPassage ? (
@@ -1817,7 +1817,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     style={{ color: "var(--blue)" }}
                   >
                     <ExternalLink className="h-3 w-3" />
-                    <span>Ouvrir</span>
+                    <span>{t("ai.open")}</span>
                   </button>
                 )}
 
@@ -1833,7 +1833,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                       ? currentChatProject.color
                       : "var(--text-secondary)",
                   }}
-                  title="Rattacher ce chat à un projet de méditation"
+                  title={t("ai.attachProjectTip")}
                 >
                   <Folder className="h-3 w-3 shrink-0" />
                   <select
@@ -1847,15 +1847,15 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     }}
                     className="min-w-0 max-w-[140px] cursor-pointer truncate bg-transparent outline-none"
                     style={{ color: "var(--text-primary)" }}
-                    aria-label="Projet du chat"
+                    aria-label={t("ai.projects")}
                   >
-                    <option value="">Sans projet</option>
+                    <option value="">{t("ai.noProject")}</option>
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
                     ))}
-                    <option value="__NEW__">+ Nouveau projet…</option>
+                    <option value="__NEW__">{t("ai.newProjectOpt")}</option>
                   </select>
                 </label>
               </div>
@@ -1887,7 +1887,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                       color: isChapterScope ? "var(--inverse-fg)" : "var(--text-secondary)",
                     }}
                   >
-                    Chapitre entier
+                    {t("ai.wholeChapterBadge")}
                   </button>
                 </div>
               )}
@@ -1944,7 +1944,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   <p className="mt-1 max-w-md text-xs sm:text-sm" style={{ color: "var(--text-muted)" }}>
                     {currentChatProject?.description
                       ? currentChatProject.description
-                      : "Pose une question de suivi librement : la discussion reste mémorisée et sauvegardée en local."}
+                      : t("ai.studySubtitle")}
                   </p>
 
                   {matchingPreviousConv && (
@@ -1960,7 +1960,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
                       <span className="max-w-[260px] truncate">
-                        Reprendre : {matchingPreviousConv.title}
+                        {t("ai.resumeConv", { title: matchingPreviousConv.title })}
                       </span>
                     </button>
                   )}
@@ -2013,7 +2013,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                         className="mb-2 text-[10px] font-bold uppercase tracking-wider"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        Conversations récentes
+                        {t("ai.recentConvs")}
                       </div>
                       <div className="space-y-1.5">
                         {conversations.slice(0, 3).map((conv) => (
@@ -2198,7 +2198,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                         }}
                       >
                         <RefreshCw className="h-3 w-3" />
-                        Réessayer
+                        {t("ai.retry")}
                       </button>
                     )}
                   </div>
@@ -2257,8 +2257,8 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   disabled={!input.trim() || loading}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-transform active:scale-95 disabled:opacity-35"
                   style={{ backgroundColor: "var(--blue)" }}
-                  title="Envoyer (Entrée)"
-                  aria-label="Envoyer"
+                  title={t("ai.sendTip")}
+                  aria-label={t("ai.send")}
                 >
                   <ArrowUp className="h-4 w-4" />
                 </button>
@@ -2295,14 +2295,14 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
               <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
                   <FolderPlus className="h-4 w-4" style={{ color: projColor }} />
-                  <span>{editingProject ? "Modifier le projet" : "Nouveau projet d'étude"}</span>
+                  <span>{editingProject ? t("ai.editProject") : t("ai.newProject")}</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setProjectFormOpen(false)}
                   className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
                   style={{ color: "var(--text-secondary)" }}
-                  aria-label="Fermer"
+                  aria-label={t("ai.close")}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -2318,7 +2318,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   required
                   value={projName}
                   onChange={(e) => setProjName(e.target.value)}
-                  placeholder="Ex. Méditation sur la Grâce, Psaumes de paix…"
+                  placeholder={t("ai.projNamePlaceholder")}
                   className="h-10 w-full rounded-xl border px-3 text-sm outline-none focus:border-white/40"
                   style={{
                     backgroundColor: "var(--bg-canvas)",
@@ -2357,13 +2357,13 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
 
               <div>
                 <label className="mb-1 block text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Thème / description (optionnel)
+                  {t("ai.projDescLabel")}
                 </label>
                 <input
                   type="text"
                   value={projDesc}
                   onChange={(e) => setProjDesc(e.target.value)}
-                  placeholder="Ex. Comprendre la grâce dans les épîtres de Paul"
+                  placeholder={t("ai.projDescPlaceholder")}
                   className="h-9 w-full rounded-xl border px-3 text-xs outline-none focus:border-white/40"
                   style={{
                     backgroundColor: "var(--bg-canvas)",
@@ -2381,7 +2381,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   rows={3}
                   value={projInstructions}
                   onChange={(e) => setProjInstructions(e.target.value)}
-                  placeholder="Ex. Relie toujours chaque passage au Nouveau Testament et propose une application concrète."
+                  placeholder={t("ai.projInstPlaceholder")}
                   className="w-full resize-none rounded-xl border px-3 py-2 text-xs leading-relaxed outline-none focus:border-white/40"
                   style={{
                     backgroundColor: "var(--bg-canvas)",
@@ -2390,7 +2390,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   }}
                 />
                 <p className="mt-1 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Ces consignes sont automatiquement envoyées à l&apos;IA pour tous les chats de ce projet.
+                  {t("ai.projInstHint")}
                 </p>
               </div>
 
@@ -2401,7 +2401,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   className="h-9 rounded-full border px-4 text-xs font-semibold hover:bg-white/10"
                   style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
                 >
-                  Annuler
+                  {t("ai.cancel")}
                 </button>
                 <button
                   type="submit"
@@ -2409,7 +2409,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   className="h-9 rounded-full px-4 text-xs font-bold text-white disabled:opacity-50"
                   style={{ backgroundColor: projColor }}
                 >
-                  {savingProject ? "Enregistrement…" : editingProject ? "Enregistrer" : "Créer le projet"}
+                  {savingProject ? t("ai.saving") : editingProject ? t("ai.save") : t("ai.createProject")}
                 </button>
               </div>
             </form>

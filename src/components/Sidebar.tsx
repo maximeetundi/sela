@@ -202,7 +202,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               backgroundColor: activeSection === "ai" ? "var(--nav-active-bg)" : "transparent",
               color: "var(--blue)",
             }}
-            title="Assistant IA (page dédiée)"
+            title={t("sidebar.aiDedicatedTip")}
           >
             <Sparkles className="h-[18px] w-[18px] shrink-0" />
             <span className="truncate">{collapsed ? t("nav.aiShort") : t("nav.aiAssistant")}</span>
@@ -329,7 +329,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 : "h-10 px-3 text-[13px] font-medium"
             }`}
             style={{ color: hasActiveGoal ? "var(--green)" : "var(--text-nav)" }}
-            title="Objectifs de lecture personnalisés"
+            title={t("sidebar.goalsTip")}
           >
             <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
               <Target className="h-[18px] w-[18px] shrink-0" />
@@ -498,7 +498,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="fixed inset-0 z-50 flex lg:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Menu de navigation"
+          aria-label={t("sidebar.navMenu")}
         >
           {/* Fond assombri cliquable */}
           <div
@@ -542,7 +542,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={onCloseMobile}
                 className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10"
                 style={{ color: "var(--text-secondary)" }}
-                aria-label="Fermer le menu"
+                aria-label={t("nav.closeMenu")}
               >
                 <X className="h-5 w-5" />
               </button>

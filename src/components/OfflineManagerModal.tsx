@@ -48,7 +48,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
       const s = await api.getAudioStats(vid);
       setStats(s);
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : "Erreur de chargement");
+      setErrorMsg(e instanceof Error ? e.message : t("common.errorLoad"));
     }
   };
 
@@ -104,16 +104,16 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
       await api.downloadBooksAudio(bookNrs, selectedVersionId);
       const p = await api.getDownloadProgress();
       setProgress(p);
-      setStatusMsg(`Téléchargement lancé : ${label}`);
+      setStatusMsg(t("audio.downloadStarted", { label }));
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : "Impossible de lancer le téléchargement");
+      setErrorMsg(e instanceof Error ? e.message : t("audio.downloadStartErr"));
     }
   };
 
   const handleCancel = async () => {
     try {
       await api.cancelAudioDownload();
-      setStatusMsg("Arrêt demandé...");
+      setStatusMsg(t("audio.stopRequested"));
     } catch {
       // ignore
     }
@@ -122,7 +122,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
   const handleDeleteBook = async (bookNr: number, name: string) => {
     try {
       await api.deleteBookAudio(bookNr, selectedVersionId);
-      setStatusMsg(`Audios locaux supprimés pour ${name}.`);
+      setStatusMsg(t("audio.deletedBook", { name }));
       await loadStats(selectedVersionId);
       onAudioChanged();
     } catch (e) {
@@ -144,7 +144,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
         await api.deleteBookAudio(b.book_nr, selectedVersionId);
       }
       setConfirmClearAll(false);
-      setStatusMsg("Tous les fichiers audio locaux ont été supprimés pour libérer la mémoire.");
+      setStatusMsg(t("audio.deletedAll"));
       await loadStats(selectedVersionId);
       onAudioChanged();
     } catch (e) {
@@ -194,7 +194,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full"
             style={{ backgroundColor: "var(--bg-surface)", color: "var(--text-secondary)" }}
-            aria-label="Fermer"
+            aria-label={t("ai.close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -291,24 +291,23 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
               <div>
                 <div className="text-sm font-bold">
                   {stats
-                    ? `${stats.downloaded_tracks} / ${stats.total_tracks} chapitres en local (${pctGlobal}%)`
-                    : "Chargement..."}
+                    ? t("audio.localCount", { done: stats.downloaded_tracks, total: stats.total_tracks, pct: pctGlobal })
+                    : t("reader.loading")}
                 </div>
                 <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
                   {stats
-                    ? `${formatBytes(stats.total_bytes_local)} utilisés • Serveur Sela`
+                    ? t("audio.usedServer", { size: formatBytes(stats.total_bytes_local) })
                     : ""}
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                  Téléchargements directs depuis le serveur Sela (https://sela.wdmanager.store).
-                  Tu peux choisir d&apos;écouter en ligne ou de sauvegarder les livres voulus en local.
+                  {t("audio.serverExplanation")}
                 </p>
               </div>
               {stats && !progress?.active && (
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => startDownload(ntBookNrs, "Nouveau Testament (260 chapitres)")}
+                    onClick={() => startDownload(ntBookNrs, t("audio.newTestament"))}
                     className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                     style={{ backgroundColor: "var(--blue)" }}
                   >
@@ -334,14 +333,14 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                         borderColor: confirmClearAll ? "var(--accent)" : "var(--border-subtle)",
                         color: confirmClearAll ? "var(--accent)" : "var(--text-secondary)",
                       }}
-                      title="Supprimer les MP3 locaux pour libérer de l'espace disque (le streaming reste actif)"
+                      title={t("audio.clearAllTip")}
                     >
                       {clearingAll ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Trash2 className="h-3.5 w-3.5" />
                       )}
-                      {confirmClearAll ? "Confirmer ?" : t("audio.clearAll")}
+                      {confirmClearAll ? t("common.confirmQ") : t("audio.clearAll")}
                     </button>
                   )}
                 </div>
@@ -395,7 +394,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
               </div>
               {progress.failed > 0 && (
                 <p className="mt-1.5 text-xs" style={{ color: "var(--accent)" }}>
-                  {progress.failed} échec(s) — {progress.last_error}
+                  {t("audio.failedCount", { count: progress.failed, err: progress.last_error ?? "" })}
                 </p>
               )}
             </div>
@@ -488,7 +487,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                         onClick={() => startDownload([b.book_nr], b.book_name)}
                         className="flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
                         style={{ backgroundColor: "var(--bg-elevated)", color: "var(--blue)" }}
-                        title={`Télécharger ${b.book_name}`}
+                        title={t("audio.downloadBookTip", { book: b.book_name })}
                       >
                         <Download className="h-4 w-4" />
                       </button>
@@ -500,7 +499,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                         onClick={() => handleDeleteBook(b.book_nr, b.book_name)}
                         className="flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
                         style={{ backgroundColor: "var(--bg-elevated)", color: "var(--accent)" }}
-                        title={`Supprimer les audios locaux de ${b.book_name}`}
+                        title={t("audio.deleteBookTip", { book: b.book_name })}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

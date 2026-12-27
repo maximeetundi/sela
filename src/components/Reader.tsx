@@ -73,12 +73,12 @@ const COLUMN_ACCENTS = [
   "#84cc16",
 ];
 
-const HIGHLIGHT_SWATCHES: { id: Exclude<HighlightColor, "">; label: string; dot: string }[] = [
-  { id: "yellow", label: "Jaune", dot: "#FFFE00" },
-  { id: "green", label: "Vert", dot: "#5DFF79" },
-  { id: "blue", label: "Cyan", dot: "#00D6FF" },
-  { id: "purple", label: "Pêche", dot: "#FFC66F" },
-  { id: "pink", label: "Rose", dot: "#FF95EF" },
+const HIGHLIGHT_SWATCHES: { id: Exclude<HighlightColor, "">; key: "note.colorYellow" | "note.colorGreen" | "note.colorBlue" | "note.colorPeach" | "note.colorPink"; dot: string }[] = [
+  { id: "yellow", key: "note.colorYellow", dot: "#FFFE00" },
+  { id: "green", key: "note.colorGreen", dot: "#5DFF79" },
+  { id: "blue", key: "note.colorBlue", dot: "#00D6FF" },
+  { id: "purple", key: "note.colorPeach", dot: "#FFC66F" },
+  { id: "pink", key: "note.colorPink", dot: "#FF95EF" },
 ];
 
 function formatVerseSelection(nums: number[]): string {
@@ -410,8 +410,8 @@ export const Reader: React.FC<ReaderProps> = ({
             onClick={() => onMoveColumnLeft(idx)}
             className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
             style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-secondary)" }}
-            title="Déplacer vers la gauche"
-            aria-label="Déplacer la colonne vers la gauche"
+            title={t("reader.moveLeftTip")}
+            aria-label={t("reader.moveLeftTip")}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </button>
@@ -420,8 +420,8 @@ export const Reader: React.FC<ReaderProps> = ({
             onClick={() => onRemoveParallelVersion(idx - 1)}
             className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
             style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-secondary)" }}
-            title="Retirer cette colonne"
-            aria-label="Retirer cette version"
+            title={t("reader.removeColTip")}
+            aria-label={t("reader.removeColTip")}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -445,12 +445,12 @@ export const Reader: React.FC<ReaderProps> = ({
           <div className="flex flex-col items-center justify-center py-28 gap-3">
             <Loader2 className="h-7 w-7 animate-spin" style={{ color: "var(--accent)" }} />
             <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-              Chargement...
+              {t("reader.loading")}
             </p>
           </div>
         ) : !chapter ? (
           <div className="py-28 text-center">
-            <p className="text-base font-semibold">Aucun chapitre chargé</p>
+            <p className="text-base font-semibold">{t("reader.noChapter")}</p>
           </div>
         ) : (
           <>
@@ -470,8 +470,8 @@ export const Reader: React.FC<ReaderProps> = ({
                 }}
                 title={
                   isWholeChapterSelected
-                    ? "Chapitre entier sélectionné — cliquer pour désélectionner"
-                    : "Cliquer pour sélectionner tout le chapitre (Ctrl+A)"
+                    ? t("reader.deselectAllTip")
+                    : t("reader.selectAllTip")
                 }
                 aria-pressed={isWholeChapterSelected}
               >
@@ -539,8 +539,8 @@ export const Reader: React.FC<ReaderProps> = ({
                               ? "var(--inverse-fg)"
                               : "var(--text-secondary)",
                         }}
-                        title="Aligné verset par verset"
-                        aria-label="Aligné verset par verset"
+                        title={t("reader.alignedTip")}
+                        aria-label={t("reader.alignedTip")}
                       >
                         <AlignJustify className="h-3.5 w-3.5" />
                         <span className="hidden sm:inline">{t("reader.verse")}</span>
@@ -559,8 +559,8 @@ export const Reader: React.FC<ReaderProps> = ({
                               ? "var(--inverse-fg)"
                               : "var(--text-secondary)",
                         }}
-                        title="Colonnes continues"
-                        aria-label="Colonnes continues"
+                        title={t("reader.columnsTip")}
+                        aria-label={t("reader.columnsTip")}
                       >
                         <Columns2 className="h-3.5 w-3.5" />
                         <span className="hidden sm:inline">{t("reader.continuous")}</span>
@@ -576,8 +576,8 @@ export const Reader: React.FC<ReaderProps> = ({
                         backgroundColor: "var(--inverse-bg)",
                         color: "var(--inverse-fg)",
                       }}
-                      title="Ajouter une autre version en parallèle (illimité)"
-                      aria-label="Ajouter une version"
+                      title={t("reader.addVersionTip")}
+                      aria-label={t("reader.addVersionTip")}
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">{t("reader.add")}</span>
@@ -592,11 +592,11 @@ export const Reader: React.FC<ReaderProps> = ({
                         borderColor: "var(--border-subtle)",
                         color: "var(--text-primary)",
                       }}
-                      title="Ajouter d'autres versions ou langues gratuites"
-                      aria-label="Versions et langues"
+                      title={t("topbar.changeVersionTip")}
+                      aria-label={t("topbar.versionsAndLangs")}
                     >
                       <Globe className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Langues</span>
+                      <span className="hidden sm:inline">{t("reader.languages")}</span>
                     </button>
 
                     {/* Fermer */}
@@ -605,8 +605,8 @@ export const Reader: React.FC<ReaderProps> = ({
                       onClick={onCloseParallel}
                       className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10"
                       style={{ color: "var(--text-secondary)" }}
-                      title="Quitter le mode parallèle"
-                      aria-label="Quitter le mode parallèle"
+                      title={t("topbar.exitParallel")}
+                      aria-label={t("topbar.exitParallel")}
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -633,7 +633,7 @@ export const Reader: React.FC<ReaderProps> = ({
                           backgroundColor: "var(--bg-elevated)",
                           color: "var(--text-primary)",
                         }}
-                        title={`Aller à ${col.version_name}`}
+                        title={col.version_name}
                       >
                         <span
                           className="h-2 w-2 shrink-0 rounded-full"
@@ -658,8 +658,8 @@ export const Reader: React.FC<ReaderProps> = ({
                           borderColor: "var(--border-subtle)",
                           color: "var(--text-primary)",
                         }}
-                        title="Défiler vers la gauche"
-                        aria-label="Défiler les colonnes vers la gauche"
+                        title={t("reader.scrollLeftTip")}
+                        aria-label={t("reader.scrollLeftTip")}
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
@@ -672,8 +672,8 @@ export const Reader: React.FC<ReaderProps> = ({
                           borderColor: "var(--border-subtle)",
                           color: "var(--text-primary)",
                         }}
-                        title="Défiler vers la droite"
-                        aria-label="Défiler les colonnes vers la droite"
+                        title={t("reader.scrollRightTip")}
+                        aria-label={t("reader.scrollRightTip")}
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
@@ -840,12 +840,12 @@ export const Reader: React.FC<ReaderProps> = ({
               >
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--green)" }}>
-                    Objectif : {activeGoalFooter.title}
+                    {t("reader.goalLabel", { title: activeGoalFooter.title })}
                   </div>
                   <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
                     {activeGoalFooter.isDone
-                      ? "Ce chapitre est déjà marqué comme lu."
-                      : "Tu as fini ce chapitre ? Passe à la suite et ta progression reste sauvegardée."}
+                      ? t("reader.goalAlreadyRead")
+                      : t("reader.goalFinishHint")}
                   </div>
                 </div>
                 <button
@@ -858,9 +858,9 @@ export const Reader: React.FC<ReaderProps> = ({
                   <span>
                     {activeGoalFooter.nextLabel
                       ? activeGoalFooter.isDone
-                        ? `Passer à ${activeGoalFooter.nextLabel}`
-                        : `Lu → ${activeGoalFooter.nextLabel}`
-                      : "Terminer l'objectif"}
+                        ? t("reader.goalGoNext", { next: activeGoalFooter.nextLabel })
+                        : t("reader.goalMarkNext", { next: activeGoalFooter.nextLabel })
+                      : t("reader.goalComplete")}
                   </span>
                 </button>
               </div>
@@ -914,11 +914,11 @@ export const Reader: React.FC<ReaderProps> = ({
             >
               <p>
                 {isParallelReady && parallelCols.length > 1
-                  ? `${parallelCols.map((c) => c.version_short_name).join(" • ")} — Comparaison 100 % locale`
-                  : `${chapter.version_name} — Domaine public • Lecture 100 % locale`}
+                  ? `${parallelCols.map((c) => c.version_short_name).join(" • ")} — ${t("reader.footerParallel")}`
+                  : `${chapter.version_name} — ${t("reader.footerPublicDomain")}`}
               </p>
               <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                {chapter.version_short_name} &gt; {chapter.book_name} &gt; Chapitre {chapter.chapter}
+                {chapter.version_short_name} &gt; {chapter.book_name} &gt; {t("reader.chapterLabel")} {chapter.chapter}
               </p>
             </footer>
           </>
@@ -943,7 +943,7 @@ export const Reader: React.FC<ReaderProps> = ({
                 boxShadow: "0 4px 14px rgba(0,0,0,0.28)",
               }}
               title={`${chapter.prev.book_name} ${chapter.prev.chapter}`}
-              aria-label="Chapitre précédent"
+              aria-label={t("reader.prevChapter")}
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
@@ -962,7 +962,7 @@ export const Reader: React.FC<ReaderProps> = ({
                 boxShadow: "0 4px 14px rgba(0,0,0,0.28)",
               }}
               title={`${chapter.next.book_name} ${chapter.next.chapter}`}
-              aria-label="Chapitre suivant"
+              aria-label={t("reader.nextChapter")}
             >
               <ChevronRight className="h-5 w-5" />
             </button>
@@ -987,7 +987,7 @@ export const Reader: React.FC<ReaderProps> = ({
           <div className="mb-3 flex items-center justify-between">
             <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
               {isWholeChapterSelected
-                ? `${chapter.book_name} ${chapter.chapter} (chapitre entier • ${allVerseNums.length} v.)`
+                ? `${chapter.book_name} ${chapter.chapter} (${t("reader.wholeChapter")} • ${allVerseNums.length} v.)`
                 : `${chapter.book_name} ${chapter.chapter}:${formatVerseSelection(selectedVerses)}`}{" "}
               <span className="font-normal" style={{ color: "var(--text-secondary)" }}>
                 {isParallelReady && parallelCols.length > 1
@@ -1000,7 +1000,7 @@ export const Reader: React.FC<ReaderProps> = ({
               onClick={() => setSelectedVerses([])}
               className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
               style={{ color: "var(--text-secondary)" }}
-              aria-label="Annuler"
+              aria-label={t("ai.cancel")}
             >
               <X className="h-4 w-4" />
             </button>
@@ -1012,6 +1012,7 @@ export const Reader: React.FC<ReaderProps> = ({
           >
             {HIGHLIGHT_SWATCHES.map((sw) => {
               const active = activeColor === sw.id;
+              const swLabel = t(sw.key);
               return (
                 <button
                   key={sw.id}
@@ -1024,8 +1025,8 @@ export const Reader: React.FC<ReaderProps> = ({
                       ? "0 0 0 2px var(--bg-secondary), 0 0 0 4px var(--inverse-bg-pure)"
                       : "none",
                   }}
-                  title={`Surligner en ${sw.label.toLowerCase()}`}
-                  aria-label={`Surligner en ${sw.label.toLowerCase()}`}
+                  title={t("note.highlightIn", { color: swLabel })}
+                  aria-label={t("note.highlightIn", { color: swLabel })}
                 />
               );
             })}
@@ -1044,7 +1045,7 @@ export const Reader: React.FC<ReaderProps> = ({
                 backgroundColor: "var(--accent-soft)",
                 color: "var(--accent)",
               }}
-              title="Démarrer l'audio à partir de ce verset"
+              title={t("reader.playFromVerseTip")}
             >
               <Headphones className="h-4 w-4" />
               <span>{t("reader.listen")}</span>
@@ -1066,7 +1067,7 @@ export const Reader: React.FC<ReaderProps> = ({
                 backgroundColor: "var(--blue-soft)",
                 color: "var(--blue)",
               }}
-              title="Expliquer, contextualiser ou méditer avec l'IA"
+              title={t("reader.aiStudyTip")}
             >
               <Sparkles className="h-4 w-4" />
               <span>{t("reader.ai")}</span>

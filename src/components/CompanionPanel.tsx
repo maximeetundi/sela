@@ -240,7 +240,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
           onClick={onClose}
           className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
           style={{ color: "var(--text-secondary)" }}
-          aria-label="Fermer le panneau"
+          aria-label={t("companion.closePanel")}
         >
           <X className="h-4 w-4" />
         </button>
@@ -256,7 +256,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                 onClick={() => setSubview("main")}
                 className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/10"
                 style={{ backgroundColor: "var(--bg-secondary)" }}
-                aria-label="Retour"
+                aria-label={t("common.back")}
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -668,7 +668,9 @@ const NoteCard: React.FC<{
   onJump: () => void;
   onEdit: () => void;
   onDelete: () => void;
-}> = ({ bm, locale, onJump, onEdit, onDelete }) => (
+}> = ({ bm, locale, onJump, onEdit, onDelete }) => {
+  const { t } = useI18n();
+  return (
   <div
     className="rounded-xl border p-2.5 transition-colors hover:border-white/25"
     style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-canvas)" }}
@@ -695,8 +697,8 @@ const NoteCard: React.FC<{
           onClick={onEdit}
           className="flex h-6 w-6 items-center justify-center rounded-md opacity-70 hover:bg-white/10 hover:opacity-100"
           style={{ color: "var(--text-secondary)" }}
-          title="Ouvrir dans l'éditeur"
-          aria-label="Modifier la note"
+          title={t("companion.openEditor")}
+          aria-label={t("companion.openEditor")}
         >
           <Pencil className="h-3 w-3" />
         </button>
@@ -705,8 +707,8 @@ const NoteCard: React.FC<{
           onClick={onDelete}
           className="flex h-6 w-6 items-center justify-center rounded-md opacity-60 hover:bg-white/10 hover:opacity-100"
           style={{ color: "var(--text-secondary)" }}
-          title="Supprimer"
-          aria-label="Supprimer"
+          title={t("ai.delete")}
+          aria-label={t("ai.delete")}
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
@@ -717,7 +719,7 @@ const NoteCard: React.FC<{
       type="button"
       onClick={onEdit}
       className="block w-full text-left"
-      title="Cliquer pour ouvrir et modifier dans l'éditeur"
+      title={t("companion.editNoteTip")}
     >
       {bm.note ? (
         <p
@@ -744,4 +746,5 @@ const NoteCard: React.FC<{
       <span>{formatShortDate(bm.created_at, locale)}</span>
     </div>
   </div>
-);
+  );
+};

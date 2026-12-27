@@ -88,7 +88,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   onSaveConfig,
   onClose,
 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [tab, setTab] = useState<"account" | "ai">("account");
   const [draft, setDraft] = useState<AiConfig>(config);
   const [models, setModels] = useState<ServerAiModelTier[]>([]);
@@ -185,7 +185,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
     } catch (e) {
       setProfileFeedback({
         ok: false,
-        msg: e instanceof Error ? e.message : "Impossible de mettre à jour le profil.",
+        msg: e instanceof Error ? e.message : t("aiSettings.profileErr"),
       });
     } finally {
       setSavingProfile(false);
@@ -195,21 +195,21 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   const handleChangePin = async () => {
     setPinFeedback(null);
     if (!/^\d{5}$/.test(currentPin)) {
-      setPinFeedback({ ok: false, msg: "Le code PIN actuel doit contenir 5 chiffres." });
+      setPinFeedback({ ok: false, msg: t("auth.errPinLen") });
       return;
     }
     if (!/^\d{5}$/.test(newPin)) {
-      setPinFeedback({ ok: false, msg: "Le nouveau code PIN doit contenir 5 chiffres." });
+      setPinFeedback({ ok: false, msg: t("auth.errPinLen") });
       return;
     }
     if (newPin !== confirmPin) {
-      setPinFeedback({ ok: false, msg: "Les deux nouveaux codes PIN ne correspondent pas." });
+      setPinFeedback({ ok: false, msg: t("auth.errPinMatch") });
       return;
     }
     setSavingPin(true);
     try {
       const res = await cloudApi.changePin({ current_pin: currentPin, new_pin: newPin });
-      setPinFeedback({ ok: true, msg: res.message || "Code PIN mis à jour." });
+      setPinFeedback({ ok: true, msg: res.message || t("aiSettings.pinUpdated") });
       setCurrentPin("");
       setNewPin("");
       setConfirmPin("");
@@ -230,7 +230,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
       const clean = setCloudServerUrl(serverUrl);
       setServerUrl(clean);
       const h = await cloudApi.health();
-      setServerMsg(h.ok ? `Serveur Sela connecté (${clean})` : "Réponse inattendue du serveur.");
+      setServerMsg(h.ok ? t("aiSettings.serverConnected", { url: clean }) : t("aiSettings.serverUnexpected"));
       const list = await cloudApi.getAiModels().catch(() => []);
       setModels(list);
     } catch (e) {
@@ -248,7 +248,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
     }
     try {
       await cloudApi.startCheckout(planId, provider, provider === "stripe" ? "EUR" : "XAF");
-      setCheckoutMsg("Souscription initialisée.");
+      setCheckoutMsg(t("aiSettings.checkoutInit"));
     } catch (e) {
       setCheckoutMsg(e instanceof Error ? e.message : "Paiement indisponible pour le moment.");
     }
@@ -296,8 +296,8 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                 {tab === "account"
-                  ? "Personnalisation, quota & synchronisation cloud"
-                  : "Modèles gérés côté serveur • aucune clé API requise"}
+                  ? t("aiSettings.accountSub")
+                  : t("aiSettings.serverModelsSub")}
               </p>
             </div>
           </div>
@@ -306,7 +306,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"
             style={{ color: "var(--text-secondary)" }}
-            aria-label="Fermer"
+            aria-label={t("ai.close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -480,7 +480,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         maxLength={180}
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
-                        placeholder="Ex. Psaume 23:1 — L'Éternel est mon berger."
+                        placeholder={t("aiSettings.bioPlaceholder")}
                         className="w-full rounded-xl border p-2.5 text-sm outline-none"
                         style={{
                           backgroundColor: "var(--bg-canvas)",
@@ -559,11 +559,15 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         style={{ color: "var(--text-muted)" }}
                       >
                         <span>
-                          Requêtes aujourd&apos;hui : {cloudQuota?.daily_requests_used ?? 0} /{" "}
-                          {cloudQuota?.daily_requests_limit ?? 40}
+                          {t("aiSettings.dailyReqs", {
+                            used: cloudQuota?.daily_requests_used ?? 0,
+                            limit: cloudQuota?.daily_requests_limit ?? 40,
+                          })}
                         </span>
                         <span>
-                          Restants : {formatNumber(cloudQuota?.monthly_tokens_remaining ?? limitTokens)}
+                          {t("aiSettings.remaining", {
+                            count: formatNumber(cloudQuota?.monthly_tokens_remaining ?? limitTokens),
+                          })}
                         </span>
                       </div>
                     </div>
@@ -601,7 +605,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                     </div>
                     {lastSync && (
                       <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                        Dernière synchro cloud : {new Date(lastSync).toLocaleString("fr-FR")}
+                        {t("aiSettings.lastSync", { date: new Date(lastSync).toLocaleString(lang || undefined) })}
                       </p>
                     )}
                   </div>
@@ -613,7 +617,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         className="text-xs font-bold uppercase tracking-wider"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        Plans disponibles
+                        {t("aiSettings.plansTitle")}
                       </div>
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         {(plans.length > 0
@@ -721,7 +725,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                                 style={{ color: "var(--green)" }}
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                                <span>Plan actif</span>
+                                <span>{t("aiSettings.activePlan")}</span>
                               </div>
                             )}
                           </div>
@@ -773,7 +777,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                             onChange={(e) =>
                               setCurrentPin(e.target.value.replace(/\D/g, "").slice(0, 5))
                             }
-                            placeholder="PIN actuel"
+                            placeholder={t("aiSettings.currentPin")}
                             className="h-9 rounded-xl border px-3 text-center text-sm tracking-widest outline-none"
                             style={{
                               backgroundColor: "var(--bg-canvas)",
@@ -789,7 +793,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                             onChange={(e) =>
                               setNewPin(e.target.value.replace(/\D/g, "").slice(0, 5))
                             }
-                            placeholder="Nouveau PIN"
+                            placeholder={t("aiSettings.newPin")}
                             className="h-9 rounded-xl border px-3 text-center text-sm tracking-widest outline-none"
                             style={{
                               backgroundColor: "var(--bg-canvas)",
@@ -805,7 +809,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                             onChange={(e) =>
                               setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 5))
                             }
-                            placeholder="Confirmer"
+                            placeholder={t("aiSettings.confirmPin")}
                             className="h-9 rounded-xl border px-3 text-center text-sm tracking-widest outline-none"
                             style={{
                               backgroundColor: "var(--bg-canvas)",
@@ -889,7 +893,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   className="text-xs font-bold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Modèle IA (géré par le serveur Sela)
+                  {t("aiSettings.modelTier")}
                 </div>
                 <div className="space-y-2">
                   {displayTiers.map((tier) => {
@@ -952,7 +956,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   className="text-xs font-bold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Langue des réponses IA
+                  {t("aiSettings.responseLangLabel")}
                 </span>
                 <select
                   value={draft.responseLanguage}
@@ -966,9 +970,9 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                     color: "var(--text-primary)",
                   }}
                 >
-                  {AI_RESPONSE_LANGUAGES.map((lang) => (
-                    <option key={lang} value={lang}>
-                      {lang}
+                  {AI_RESPONSE_LANGUAGES.map((rl) => (
+                    <option key={rl} value={rl}>
+                      {rl}
                     </option>
                   ))}
                 </select>
@@ -980,7 +984,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   className="text-xs font-bold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Préférences d&apos;étude biblique (optionnel)
+                  {t("aiSettings.studyPrefs")}
                 </span>
                 <textarea
                   rows={3}
@@ -988,7 +992,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, customInstructions: e.target.value }))
                   }
-                  placeholder="Ex. Privilégie les renvois vers les Évangiles et termine par une courte prière."
+                  placeholder={t("aiSettings.studyPrefsPlaceholder")}
                   className="w-full rounded-xl border p-3 text-sm outline-none"
                   style={{
                     backgroundColor: "var(--bg-secondary)",
@@ -1008,7 +1012,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                 >
                   <span className="flex items-center gap-1.5">
                     <Server className="h-3.5 w-3.5 shrink-0" />
-                    <span>Serveur Sela (avancé)</span>
+                    <span>{t("aiSettings.serverAdvanced")}</span>
                   </span>
                   {showServerConfig ? (
                     <ChevronUp className="h-4 w-4 shrink-0" />
@@ -1042,7 +1046,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         }}
                       >
                         {checkingServer && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
-                        <span>Tester</span>
+                        <span>{t("common.test")}</span>
                       </button>
                     </div>
                     {serverMsg && (

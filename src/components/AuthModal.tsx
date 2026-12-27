@@ -56,7 +56,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
     e?.preventDefault();
     const clean = email.trim().toLowerCase();
     if (!clean || !clean.includes("@") || !clean.includes(".")) {
-      setError("Saisis une adresse e-mail valide.");
+      setError(t("auth.errEmail"));
       return;
     }
     setBusy(true);
@@ -68,13 +68,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
       setOtp("");
       if (targetStep === "reset") {
         setStep("reset");
-        setInfo("Nouveau code OTP envoyé par e-mail pour réinitialiser ton PIN.");
+        setInfo(t("auth.infoResetOtp"));
       } else if (res.exists) {
         setStep("login");
-        setInfo("Un code OTP à 6 chiffres vient d'être envoyé à ton adresse e-mail.");
+        setInfo(t("auth.infoLoginOtp"));
       } else {
         setStep("register");
-        setInfo("Nouveau compte détecté : saisis le code OTP reçu et crée un PIN à 5 chiffres.");
+        setInfo(t("auth.infoRegisterOtp"));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible d'envoyer le code OTP.");
@@ -86,15 +86,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (otp.length !== 6) {
-      setError("Le code OTP doit contenir 6 chiffres.");
+      setError(t("auth.errOtpLen"));
       return;
     }
     if (pin.length !== 5) {
-      setError("Le code PIN doit contenir exactement 5 chiffres.");
+      setError(t("auth.errPinLen"));
       return;
     }
     if (pin !== pinConfirm) {
-      setError("Les deux codes PIN ne correspondent pas.");
+      setError(t("auth.errPinMatch"));
       return;
     }
     setBusy(true);
@@ -110,7 +110,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
       onAuthenticated(session, quota);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de la création du compte.");
+      setError(err instanceof Error ? err.message : t("ai.errCall"));
     } finally {
       setBusy(false);
     }
@@ -119,11 +119,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pin.length !== 5) {
-      setError("Saisis ton code PIN à 5 chiffres.");
+      setError(t("auth.errPinLen"));
       return;
     }
     if (otp.length !== 6) {
-      setError("Saisis le code OTP à 6 chiffres reçu par e-mail.");
+      setError(t("auth.errOtpLen"));
       return;
     }
     setBusy(true);
@@ -147,15 +147,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
   const handleResetPin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (otp.length !== 6) {
-      setError("Saisis le code OTP à 6 chiffres reçu par e-mail.");
+      setError(t("auth.errOtpLen"));
       return;
     }
     if (pin.length !== 5) {
-      setError("Le nouveau PIN doit contenir exactement 5 chiffres.");
+      setError(t("auth.errPinLen"));
       return;
     }
     if (pin !== pinConfirm) {
-      setError("Les deux codes PIN ne correspondent pas.");
+      setError(t("auth.errPinMatch"));
       return;
     }
     setBusy(true);
@@ -168,7 +168,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
       setOtp("");
       setStep("login");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible de réinitialiser le PIN.");
+      setError(err instanceof Error ? err.message : t("ai.errCall"));
     } finally {
       setBusy(false);
     }
@@ -204,7 +204,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 }}
                 className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"
                 style={{ color: "var(--text-secondary)" }}
-                aria-label="Retour"
+                aria-label={t("common.back")}
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
@@ -223,7 +223,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 {step === "reset" && t("auth.resetPin")}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                E-mail + PIN 5 chiffres + OTP e-mail
+                {t("auth.subtitle")}
               </p>
             </div>
           </div>
@@ -250,10 +250,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
           >
             <Sparkles className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--green)" }} />
             <span>
-              La lecture de la Bible, l&apos;audio, les notes et les objectifs restent{" "}
-              <strong>100 % gratuits et hors-ligne</strong> sans compte. Le compte gratuit sert
-              uniquement à l&apos;<strong>assistant IA</strong> (quota généreux inclus) et à la{" "}
-              <strong>synchronisation</strong> de tes notes.
+              {t("auth.freeReadingNotice")}
             </span>
           </div>
 
@@ -335,7 +332,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Prénom ou nom (optionnel)
+                  {t("auth.optionalName")}
                 </span>
                 <div className="relative">
                   <User
@@ -359,7 +356,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Code OTP reçu par e-mail (6 chiffres)
+                  {t("auth.otpLabel")}
                 </span>
                 <div className="relative">
                   <KeyRound
@@ -387,7 +384,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                    PIN (5 chiffres)
+                    {t("auth.pinLabel")}
                   </span>
                   <div className="relative">
                     <Lock
@@ -412,7 +409,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 </label>
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                    Confirmer
+                    {t("common.confirm")}
                   </span>
                   <input
                     type="password"
@@ -450,7 +447,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 className="w-full text-center text-xs font-semibold hover:underline"
                 style={{ color: "var(--blue)" }}
               >
-                Renvoyer un code OTP
+                {t("auth.resendOtp")}
               </button>
             </form>
           )}
@@ -458,12 +455,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
           {step === "login" && (
             <form onSubmit={handleLogin} className="space-y-3">
               <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Compte : <strong style={{ color: "var(--text-primary)" }}>{email}</strong>
+                {t("auth.accountLabel")} <strong style={{ color: "var(--text-primary)" }}>{email}</strong>
               </div>
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Code PIN (5 chiffres)
+                  {t("auth.pinLabel")}
                 </span>
                 <div className="relative">
                   <Lock
@@ -490,7 +487,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Code OTP reçu par e-mail (6 chiffres)
+                  {t("auth.otpLabel")}
                 </span>
                 <div className="relative">
                   <KeyRound
@@ -536,7 +533,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                   className="font-semibold hover:underline"
                   style={{ color: "var(--blue)" }}
                 >
-                  Renvoyer l&apos;OTP
+                  {t("auth.resendOtp")}
                 </button>
                 <button
                   type="button"
@@ -555,7 +552,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             <form onSubmit={handleResetPin} className="space-y-3">
               <label className="block space-y-1">
                 <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Code OTP reçu par e-mail (6 chiffres)
+                  {t("auth.otpLabel")}
                 </span>
                 <input
                   type="text"
@@ -576,7 +573,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                    Nouveau PIN (5 chiffres)
+                    {t("auth.newPinLabel")}
                   </span>
                   <input
                     type="password"
@@ -595,7 +592,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 </label>
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                    Confirmer
+                    {t("common.confirm")}
                   </span>
                   <input
                     type="password"

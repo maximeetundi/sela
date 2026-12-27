@@ -66,7 +66,7 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
     try {
       await onDownloadAndPlay(state.bookNr, state.chapter, state.startVerse);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Échec du téléchargement.");
+      setError(e instanceof Error ? e.message : t("audio.errDownload"));
       setDownloading(false);
     }
   };

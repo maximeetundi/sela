@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { VerseLookupItem } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface ExploreModalProps {
   open: boolean;
@@ -251,6 +252,7 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
   onJump,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<"today" | "topics" | "plans">("today");
   const [dailyVerse, setDailyVerse] = useState<VerseLookupItem | null>(null);
   const [selectedTopic, setSelectedTopic] = useState<string>(TOPICS[0].id);
@@ -318,9 +320,9 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
           <div className="flex items-center gap-2">
             <Compass className="h-5 w-5" style={{ color: "var(--accent)" }} />
             <div>
-              <h2 className="text-base font-bold leading-tight">Explorer</h2>
+              <h2 className="text-base font-bold leading-tight">{t("explore.title")}</h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                100 % local • sans compte • {versionShortName}
+                {t("explore.sub", { version: versionShortName })}
               </p>
             </div>
           </div>
@@ -329,7 +331,7 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full"
             style={{ backgroundColor: "var(--bg-surface)", color: "var(--text-secondary)" }}
-            aria-label="Fermer"
+            aria-label={t("ai.close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -343,9 +345,9 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
           >
             {(
               [
-                ["today", "Aujourd'hui"],
-                ["topics", "Thèmes"],
-                ["plans", "Parcours"],
+                ["today", t("explore.tabToday")],
+                ["topics", t("explore.tabTopics")],
+                ["plans", t("explore.tabPlans")],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -379,7 +381,7 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
               >
                 <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--accent)" }}>
                   <Sparkles className="h-3.5 w-3.5" />
-                  Verset du jour
+                  {t("nav.dailyVerse")}
                 </div>
                 {dailyVerse ? (
                   <>
@@ -411,7 +413,7 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
                         style={{ backgroundColor: "var(--blue)" }}
                       >
                         <BookOpen className="h-3.5 w-3.5" />
-                        Lire le chapitre
+                        {t("explore.readChapter")}
                       </button>
                       <button
                         type="button"
@@ -428,13 +430,13 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
                         style={{ backgroundColor: "var(--accent)" }}
                       >
                         <Headphones className="h-3.5 w-3.5" />
-                        Écouter
+                        {t("reader.listen")}
                       </button>
                     </div>
                   </>
                 ) : (
                   <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                    Chargement du verset du jour...
+                    {t("explore.loadingDaily")}
                   </p>
                 )}
               </div>
@@ -445,7 +447,7 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
                   className="mb-2.5 text-xs font-bold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Passages incontournables
+                  {t("explore.keyPassages")}
                 </h3>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {QUICK_CHAPTERS.map((item) => (
@@ -478,20 +480,20 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
           {tab === "topics" && (
             <>
               <div className="flex flex-wrap gap-1.5">
-                {TOPICS.map((t) => {
-                  const active = t.id === selectedTopic;
+                {TOPICS.map((topicItem) => {
+                  const active = topicItem.id === selectedTopic;
                   return (
                     <button
-                      key={t.id}
+                      key={topicItem.id}
                       type="button"
-                      onClick={() => setSelectedTopic(t.id)}
+                      onClick={() => setSelectedTopic(topicItem.id)}
                       className="rounded-full px-3 py-1.5 text-xs font-semibold transition-colors"
                       style={{
                         backgroundColor: active ? "var(--accent)" : "var(--bg-surface)",
                         color: active ? "#fff" : "var(--text-secondary)",
                       }}
                     >
-                      {t.label}
+                      {topicItem.label}
                     </button>
                   );
                 })}
@@ -632,7 +634,7 @@ export const ExploreModal: React.FC<ExploreModalProps> = ({
                                   color: "var(--blue)",
                                 }}
                               >
-                                Lire
+                                {t("explore.read")}
                               </button>
                             </div>
                           );

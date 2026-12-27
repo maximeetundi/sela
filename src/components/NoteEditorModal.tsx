@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { Bookmark, HighlightColor } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 export interface NoteEditorTarget {
   versionId: string;
@@ -37,13 +38,13 @@ interface NoteEditorModalProps {
   onClose: () => void;
 }
 
-const HIGHLIGHT_OPTIONS: { id: HighlightColor; label: string; dot: string }[] = [
-  { id: "", label: "Aucune", dot: "transparent" },
-  { id: "yellow", label: "Jaune", dot: "#FFFE00" },
-  { id: "green", label: "Vert", dot: "#5DFF79" },
-  { id: "blue", label: "Cyan", dot: "#00D6FF" },
-  { id: "purple", label: "Pêche", dot: "#FFC66F" },
-  { id: "pink", label: "Rose", dot: "#FF95EF" },
+const HIGHLIGHT_OPTIONS: { id: HighlightColor; key: "note.colorNone" | "note.colorYellow" | "note.colorGreen" | "note.colorBlue" | "note.colorPeach" | "note.colorPink"; dot: string }[] = [
+  { id: "", key: "note.colorNone", dot: "transparent" },
+  { id: "yellow", key: "note.colorYellow", dot: "#FFFE00" },
+  { id: "green", key: "note.colorGreen", dot: "#5DFF79" },
+  { id: "blue", key: "note.colorBlue", dot: "#00D6FF" },
+  { id: "purple", key: "note.colorPeach", dot: "#FFC66F" },
+  { id: "pink", key: "note.colorPink", dot: "#FF95EF" },
 ];
 
 function formatVerseRange(nums: number[]): string {
@@ -65,11 +66,11 @@ function formatVerseRange(nums: number[]): string {
   return ranges.join(",");
 }
 
-function formatDateFr(iso?: string): string | null {
+function formatDateLocale(iso: string | undefined, locale: string): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString("fr-FR", {
+  return d.toLocaleDateString(locale || undefined, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -97,6 +98,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   onDelete,
   onClose,
 }) => {
+  const { t, lang } = useI18n();
   const [text, setText] = useState("");
   const [color, setColor] = useState<HighlightColor>("");
   const [expanded, setExpanded] = useState(false);
@@ -149,7 +151,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
 
   const refLabel = `${target.bookName} ${target.chapter}:${formatVerseRange(target.verses)}`;
   const activeDot = HIGHLIGHT_OPTIONS.find((h) => h.id === color)?.dot ?? "transparent";
-  const lastEdited = formatDateFr(target.existingBookmark?.created_at);
+  const lastEdited = formatDateLocale(target.existingBookmark?.created_at, lang);
 
   const insertSnippet = (snippet: string, ensureLeadingNewline = false) => {
     const el = textareaRef.current;
@@ -180,7 +182,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     try {
       await onSave(target, text, color);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Impossible d'enregistrer la note.");
+      setError(e instanceof Error ? e.message : t("note.saveErr"));
       setSaving(false);
     }
   };
@@ -192,7 +194,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     try {
       await onDelete(target.existingBookmark.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Impossible de supprimer la note.");
+      setError(e instanceof Error ? e.message : t("note.deleteErr"));
       setDeleting(false);
     }
   };
@@ -246,8 +248,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               </div>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                 {lastEdited
-                  ? `Modifiée le ${lastEdited} • Stockée en local`
-                  : "Nouvelle note d'étude • Stockée en local (sans compte)"}
+                  ? t("note.editedLocal", { date: lastEdited })
+                  : t("note.newLocal")}
               </p>
             </div>
           </div>
@@ -258,8 +260,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               onClick={() => setExpanded((v) => !v)}
               className="hidden h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10 sm:flex"
               style={{ color: "var(--text-secondary)" }}
-              title={expanded ? "Réduire l'éditeur" : "Agrandir l'éditeur"}
-              aria-label={expanded ? "Réduire l'éditeur" : "Agrandir l'éditeur"}
+              title={expanded ? t("note.shrinkEditor") : t("note.expandEditor")}
+              aria-label={expanded ? t("note.shrinkEditor") : t("note.expandEditor")}
             >
               {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
@@ -268,7 +270,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               onClick={onClose}
               className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10"
               style={{ color: "var(--text-secondary)" }}
-              aria-label="Fermer"
+              aria-label={t("ai.close")}
             >
               <X className="h-4 w-4" />
             </button>
@@ -294,7 +296,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               >
                 <span className="flex items-center gap-1.5">
                   <Quote className="h-3 w-3" />
-                  <span>Passage cité ({refLabel})</span>
+                  <span>{t("note.quotedPassage", { ref: refLabel })}</span>
                 </span>
                 {showQuote ? (
                   <ChevronUp className="h-3.5 w-3.5" />
@@ -326,10 +328,11 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 className="mr-1 text-[11px] font-semibold"
                 style={{ color: "var(--text-muted)" }}
               >
-                Couleur :
+                {t("note.colorLabel")}
               </span>
               {HIGHLIGHT_OPTIONS.map((opt) => {
                 const active = color === opt.id;
+                const optLabel = t(opt.key);
                 return (
                   <button
                     key={opt.id || "none"}
@@ -343,8 +346,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                         ? "0 0 0 2px var(--bg-elevated), 0 0 0 3.5px var(--inverse-bg-pure)"
                         : "none",
                     }}
-                    title={opt.id ? `Surligner en ${opt.label.toLowerCase()}` : "Sans surlignage"}
-                    aria-label={opt.label}
+                    title={opt.id ? t("note.highlightIn", { color: optLabel }) : t("note.noHighlight")}
+                    aria-label={optLabel}
                   >
                     {!opt.id && <X className="h-3 w-3" style={{ color: "var(--text-muted)" }} />}
                   </button>
@@ -356,37 +359,37 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             <div className="flex flex-wrap items-center gap-1">
               {[
                 {
-                  label: "Titre",
+                  label: t("note.toolHeading"),
                   icon: Heading3,
                   action: () => insertSnippet("### ", true),
                 },
                 {
-                  label: "Liste",
+                  label: t("note.toolList"),
                   icon: List,
                   action: () => insertSnippet("• ", true),
                 },
                 {
-                  label: "Numéro",
+                  label: t("note.toolNumber"),
                   icon: ListOrdered,
                   action: () => insertSnippet("1. ", true),
                 },
                 {
-                  label: "Idée clé",
+                  label: t("note.toolKeyIdea"),
                   icon: Lightbulb,
-                  action: () => insertSnippet("💡 Idée clé : ", true),
+                  action: () => insertSnippet(`💡 ${t("note.toolKeyIdea")} : `, true),
                 },
                 {
-                  label: "Application",
+                  label: t("note.toolApply"),
                   icon: Pin,
-                  action: () => insertSnippet("📌 Application : ", true),
+                  action: () => insertSnippet(`📌 ${t("note.toolApply")} : `, true),
                 },
                 {
-                  label: "Prière",
+                  label: t("note.toolPrayer"),
                   icon: Sparkles,
-                  action: () => insertSnippet("🙏 Prière : ", true),
+                  action: () => insertSnippet(`🙏 ${t("note.toolPrayer")} : `, true),
                 },
                 {
-                  label: "Citer",
+                  label: t("note.toolQuote"),
                   icon: Quote,
                   action: () => insertSnippet(`« ${target.verseText} » (${refLabel})\n`, true),
                 },
@@ -402,7 +405,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       backgroundColor: "var(--bg-secondary)",
                       color: "var(--text-primary)",
                     }}
-                    title={`Insérer : ${tool.label}`}
+                    title={t("note.insertTip", { label: tool.label })}
                   >
                     <Icon className="h-3 w-3" />
                     <span className="hidden xs:inline sm:inline">{tool.label}</span>
@@ -417,7 +420,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
             ref={textareaRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={`Écris tes réflexions, observations, prédications, références ou prières sur ${refLabel}...\n\nAstuce : utilise la barre ci-dessus pour structurer tes notes avec des titres, listes et sections.`}
+            placeholder={t("note.placeholder", { ref: refLabel })}
             className="min-h-[240px] w-full flex-1 resize-none rounded-2xl border p-4 text-[15px] leading-relaxed outline-none transition-colors focus:border-white/40"
             style={{
               backgroundColor: "var(--bg-canvas)",
@@ -440,7 +443,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         >
           <div className="flex items-center gap-3">
             <span className="text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
-              {stats.words} mot{stats.words > 1 ? "s" : ""} • {stats.chars} car.
+              {t("note.stats", { words: stats.words, chars: stats.chars })}
             </span>
             {target.existingBookmark && onDelete && (
               <button
@@ -455,7 +458,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 ) : (
                   <Trash2 className="h-3.5 w-3.5" />
                 )}
-                <span>Supprimer</span>
+                <span>{t("ai.delete")}</span>
               </button>
             )}
           </div>
@@ -465,7 +468,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               className="hidden text-[11px] sm:inline"
               style={{ color: "var(--text-muted)" }}
             >
-              Ctrl+Entrée
+              Ctrl+Enter
             </span>
             <button
               type="button"
@@ -476,7 +479,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 color: "var(--text-primary)",
               }}
             >
-              Annuler
+              {t("ai.cancel")}
             </button>
             <button
               type="button"
@@ -493,7 +496,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
-              <span>Enregistrer</span>
+              <span>{t("ai.save")}</span>
             </button>
           </div>
         </div>

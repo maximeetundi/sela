@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowRight, Link2, Loader2, X } from "lucide-react";
 import { api } from "../lib/api";
 import { CrossReferenceItem } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface CrossRefsPanelProps {
   open: boolean;
@@ -24,6 +25,7 @@ export const CrossRefsPanel: React.FC<CrossRefsPanelProps> = ({
   onJump,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [refs, setRefs] = useState<CrossReferenceItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export const CrossRefsPanel: React.FC<CrossRefsPanelProps> = ({
         if (!cancelled) setRefs(list);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Erreur de chargement");
+        if (!cancelled) setError(e instanceof Error ? e.message : t("common.errorLoad"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -83,10 +85,10 @@ export const CrossRefsPanel: React.FC<CrossRefsPanelProps> = ({
             <Link2 className="h-4 w-4 shrink-0" style={{ color: "var(--blue)" }} />
             <div className="min-w-0">
               <h2 className="truncate text-sm font-bold sm:text-base">
-                Références — {bookName} {chapter}:{verse}
+                {t("crossrefs.title", { ref: `${bookName} ${chapter}:${verse}` })}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Passages liés (OpenBible.info • hors-ligne)
+                {t("crossrefs.sub")}
               </p>
             </div>
           </div>
@@ -95,7 +97,7 @@ export const CrossRefsPanel: React.FC<CrossRefsPanelProps> = ({
             onClick={onClose}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
             style={{ backgroundColor: "var(--bg-surface)", color: "var(--text-secondary)" }}
-            aria-label="Fermer"
+            aria-label={t("ai.close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -106,7 +108,7 @@ export const CrossRefsPanel: React.FC<CrossRefsPanelProps> = ({
             <div className="flex flex-col items-center justify-center py-16 gap-2">
               <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--blue)" }} />
               <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Chargement des passages liés...
+                {t("crossrefs.loading")}
               </span>
             </div>
           ) : error ? (
@@ -115,7 +117,7 @@ export const CrossRefsPanel: React.FC<CrossRefsPanelProps> = ({
             </p>
           ) : refs.length === 0 ? (
             <p className="py-14 text-center text-sm" style={{ color: "var(--text-muted)" }}>
-              Aucune référence croisée trouvée pour ce verset.
+              {t("crossrefs.empty")}
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -145,7 +147,7 @@ export const CrossRefsPanel: React.FC<CrossRefsPanelProps> = ({
                         }}
                         title="Score de pertinence communautaire"
                       >
-                        {r.votes} liens
+                        {t("crossrefs.linksCount", { count: r.votes })}
                       </span>
                     </div>
                     <p
@@ -166,7 +168,7 @@ export const CrossRefsPanel: React.FC<CrossRefsPanelProps> = ({
                         color: "var(--blue)",
                       }}
                     >
-                      <span>Aller au passage</span>
+                      <span>{t("crossrefs.goToPassage")}</span>
                       <ArrowRight className="h-3 w-3" />
                     </button>
                   </div>

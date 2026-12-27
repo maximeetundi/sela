@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Bookmark as BookmarkIcon, Search, Trash2, X } from "lucide-react";
 import { Bookmark } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface BookmarksDrawerProps {
   open: boolean;
@@ -25,6 +26,7 @@ export const BookmarksDrawer: React.FC<BookmarksDrawerProps> = ({
   onDelete,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<"all" | "notes" | "highlights">("all");
   const [filter, setFilter] = useState("");
 
@@ -76,10 +78,10 @@ export const BookmarksDrawer: React.FC<BookmarksDrawerProps> = ({
             <BookmarkIcon className="h-4 w-4" style={{ color: "var(--blue)" }} />
             <div>
               <h2 className="text-base font-bold leading-tight">
-                Notes & surlignages ({bookmarks.length})
+                {t("bookmarks.title", { count: bookmarks.length })}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Sauvegardés en local (sans compte)
+                {t("bookmarks.localSub")}
               </p>
             </div>
           </div>
@@ -88,7 +90,7 @@ export const BookmarksDrawer: React.FC<BookmarksDrawerProps> = ({
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full"
             style={{ backgroundColor: "var(--bg-surface)", color: "var(--text-secondary)" }}
-            aria-label="Fermer"
+            aria-label={t("ai.close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -107,7 +109,7 @@ export const BookmarksDrawer: React.FC<BookmarksDrawerProps> = ({
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filtrer dans vos notes..."
+              placeholder={t("bookmarks.filterPlaceholder")}
               className="w-full bg-transparent text-xs outline-none sm:text-sm"
               style={{ color: "var(--text-primary)" }}
             />
@@ -119,9 +121,9 @@ export const BookmarksDrawer: React.FC<BookmarksDrawerProps> = ({
           >
             {(
               [
-                ["all", "Tout"],
-                ["notes", "Notes"],
-                ["highlights", "Surlignages"],
+                ["all", t("companion.all")],
+                ["notes", t("companion.notes")],
+                ["highlights", t("bookmarks.highlights")],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -143,9 +145,9 @@ export const BookmarksDrawer: React.FC<BookmarksDrawerProps> = ({
         <div className="flex-1 overflow-y-auto p-3 pt-1">
           {filtered.length === 0 ? (
             <div className="py-16 text-center text-sm" style={{ color: "var(--text-muted)" }}>
-              Aucun élément trouvé.
+              {t("bookmarks.empty")}
               <br />
-              Cliquez sur un verset pendant votre lecture pour le surligner ou ajouter une note.
+              {t("bookmarks.emptyHint")}
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -189,8 +191,8 @@ export const BookmarksDrawer: React.FC<BookmarksDrawerProps> = ({
                       onClick={() => onDelete(bm.id)}
                       className="flex h-7 w-7 items-center justify-center rounded-full opacity-70 hover:opacity-100"
                       style={{ color: "var(--accent)" }}
-                      title="Supprimer"
-                      aria-label="Supprimer le favori"
+                      title={t("ai.delete")}
+                      aria-label={t("ai.delete")}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

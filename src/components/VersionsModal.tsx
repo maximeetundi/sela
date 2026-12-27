@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { CatalogVersion } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 
 interface VersionsModalProps {
   open: boolean;
@@ -27,14 +28,14 @@ interface VersionsModalProps {
 }
 
 const CATEGORIES = [
-  { id: "installed", label: "Mes versions" },
-  { id: "fr", label: "Français" },
-  { id: "en", label: "Anglais" },
-  { id: "es", label: "Espagnol" },
-  { id: "pt", label: "Portugais" },
-  { id: "de", label: "Allemand" },
-  { id: "ar", label: "Arabe (RTL)" },
-  { id: "all", label: "Toutes les langues" },
+  { id: "installed", key: "versions.installed" as const },
+  { id: "fr", key: "versions.langFr" as const },
+  { id: "en", key: "versions.langEn" as const },
+  { id: "es", key: "versions.langEs" as const },
+  { id: "pt", key: "versions.langPt" as const },
+  { id: "de", key: "versions.langDe" as const },
+  { id: "ar", key: "versions.langAr" as const },
+  { id: "all", key: "versions.allLangs" as const },
 ];
 
 export const VersionsModal: React.FC<VersionsModalProps> = ({
@@ -48,6 +49,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
   onVersionsChanged,
   onClose,
 }) => {
+  const { t } = useI18n();
   const isAddParallel = mode === "add_parallel";
   const [catalog, setCatalog] = useState<CatalogVersion[]>([]);
   const [loading, setLoading] = useState(false);
@@ -66,7 +68,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
       setCatalog(list);
       if (full) setFullLoaded(true);
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : "Impossible de charger le catalogue");
+      setErrorMsg(e instanceof Error ? e.message : t("versions.loadCatalogErr"));
     } finally {
       setLoading(false);
     }
@@ -134,11 +136,11 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
       await onVersionsChanged();
       setStatusMsg(
         isAddParallel
-          ? `${item.short_name} installée — clique sur « Ajouter » pour l'afficher en parallèle !`
-          : `${item.short_name} (${item.language_name}) installée en local !`,
+          ? t("versions.installedParallel", { name: item.short_name })
+          : t("versions.installedOk", { name: item.short_name, lang: item.language_name }),
       );
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : "Échec de l'installation");
+      setErrorMsg(e instanceof Error ? e.message : t("versions.installFail"));
     } finally {
       setBusyId(null);
     }
@@ -154,16 +156,16 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
         prev.map((c) => (c.id === item.id ? { ...c, installed: false } : c)),
       );
       await onVersionsChanged();
-      setStatusMsg(`${item.short_name} supprimée.`);
+      setStatusMsg(t("versions.deletedOk", { name: item.short_name }));
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : "Impossible de supprimer cette version");
+      setErrorMsg(e instanceof Error ? e.message : t("versions.deleteFail"));
     } finally {
       setBusyId(null);
     }
   };
 
-  const activeCategoryLabel =
-    CATEGORIES.find((c) => c.id === category)?.label ?? "Versions";
+  const activeCat = CATEGORIES.find((c) => c.id === category);
+  const activeCategoryLabel = activeCat ? t(activeCat.key) : t("versions.installed");
 
   return (
     <div
@@ -198,7 +200,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Recherche"
+                placeholder={t("common.search")}
                 className="w-full bg-transparent text-sm outline-none"
                 style={{ color: "var(--text-primary)" }}
               />
@@ -208,7 +210,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
               onClick={onClose}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full md:hidden"
               style={{ backgroundColor: "var(--bg-elevated)" }}
-              aria-label="Fermer"
+              aria-label={t("ai.close")}
             >
               <X className="h-4 w-4" />
             </button>
@@ -232,7 +234,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                     fontWeight: active ? 700 : 500,
                   }}
                 >
-                  <span className="truncate">{cat.label}</span>
+                  <span className="truncate">{t(cat.key)}</span>
                   <span
                     className="text-[11px] tabular-nums"
                     style={{ color: "var(--text-muted)" }}
@@ -257,7 +259,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
               ) : (
                 <Globe className="h-3.5 w-3.5" />
               )}
-              <span>Charger tout le catalogue</span>
+              <span>{t("versions.loadCatalog")}</span>
             </button>
           )}
         </div>
@@ -274,15 +276,15 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
             <div>
               <h2 className="text-lg font-bold">
                 {search
-                  ? `Résultats pour « ${search} »`
+                  ? t("versions.resultsFor", { q: search })
                   : isAddParallel
-                    ? "Ajouter une version en parallèle"
+                    ? t("versions.addParallelTitle")
                     : activeCategoryLabel}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                 {isAddParallel
-                  ? "Clique sur une version pour l'ajouter en colonne • ou télécharge-en une gratuitement"
-                  : "100 % gratuit • téléchargement hors-ligne en 1 clic"}
+                  ? t("versions.addParallelSub")
+                  : t("versions.sub")}
               </p>
             </div>
             <button
@@ -290,7 +292,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
               onClick={onClose}
               className="hidden h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 md:flex"
               style={{ color: "var(--text-secondary)" }}
-              aria-label="Fermer"
+              aria-label={t("ai.close")}
             >
               <X className="h-5 w-5" />
             </button>
@@ -320,7 +322,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
               </div>
             ) : filtered.length === 0 ? (
               <p className="py-12 text-center text-sm" style={{ color: "var(--text-muted)" }}>
-                Aucune version trouvée dans cette catégorie.
+                {t("versions.emptyCat")}
               </p>
             ) : (
               filtered.map((item) => {
@@ -404,7 +406,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                               backgroundColor: "var(--blue-soft)",
                               color: "var(--blue)",
                             }}
-                            title="1 189 chapitres audio synchronisés disponibles"
+                            title={t("versions.audioAvailTip")}
                           >
                             <Headphones className="h-2.5 w-2.5" />
                             Audio
@@ -425,7 +427,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                               }}
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                              Affichée
+                              {t("versions.shown")}
                             </span>
                           ) : (
                             <button
@@ -439,10 +441,10 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                                 backgroundColor: "var(--inverse-bg)",
                                 color: "var(--inverse-fg)",
                               }}
-                              title="Ajouter cette version en colonne parallèle"
+                              title={t("versions.addBtnTip")}
                             >
                               <Plus className="h-3.5 w-3.5" />
-                              Ajouter
+                              {t("reader.add")}
                             </button>
                           )
                         ) : (
@@ -459,10 +461,10 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                                   backgroundColor: "var(--bg-secondary)",
                                   color: "var(--text-primary)",
                                 }}
-                                title="Ajouter à la comparaison parallèle"
+                                title={t("versions.compareBtnTip")}
                               >
                                 <Columns2 className="h-3.5 w-3.5" />
-                                Comparer
+                                {t("reader.compare")}
                               </button>
                             )}
                             {installedCount > 1 && (
@@ -472,7 +474,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                                 onClick={() => handleDelete(item)}
                                 className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-40"
                                 style={{ color: "var(--text-secondary)" }}
-                                title="Supprimer cette version locale"
+                                title={t("versions.deleteLocalTip")}
                               >
                                 {isBusy ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -499,7 +501,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                           ) : (
                             <Download className="h-3.5 w-3.5" />
                           )}
-                          <span>{isBusy ? "..." : "Télécharger"}</span>
+                          <span>{isBusy ? "..." : t("versions.download")}</span>
                         </button>
                       )}
                     </div>
