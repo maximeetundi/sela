@@ -15,7 +15,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { api, formatTime, getAudioStreamUrl } from "../lib/api";
+import { api, formatTime, getAudioStreamUrl, isWebRuntime } from "../lib/api";
 import {
   getActiveVerseAtTime,
   getVerseSeekTime,
@@ -525,10 +525,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             </div>
             <div className="text-[11px] leading-tight" style={{ color: "var(--text-muted)" }}>
               {audio
-                ? audio.downloaded
-                  ? "Audio hors-ligne • Domaine public"
-                  : "Streaming • Internet Archive"
-                : "Audio non disponible"}
+                ? isWebRuntime()
+                  ? "Audio en ligne • Serveur Sela"
+                  : audio.downloaded
+                    ? "Audio hors-ligne • Domaine public"
+                    : "Streaming • Serveur Sela"
+                : "Audio non disponible pour le moment"}
               {activeVerseInfo && (
                 <span style={{ color: "var(--accent)" }}>
                   {" "}
@@ -607,32 +609,33 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             )}
           </div>
 
-          {audio && audio.downloaded ? (
-            <span
-              className="flex h-9 w-9 items-center justify-center rounded-full"
-              style={{ color: "var(--green)" }}
-              title="Chapitre disponible hors-ligne"
-            >
-              <HardDrive className="h-4 w-4" />
-            </span>
-          ) : (
-            audio && (
-              <button
-                type="button"
-                onClick={handleDownloadCurrent}
-                disabled={downloading}
-                className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-50"
-                style={{ color: "var(--text-primary)" }}
-                title="Télécharger ce chapitre hors-ligne"
+          {!isWebRuntime() &&
+            (audio && audio.downloaded ? (
+              <span
+                className="flex h-9 w-9 items-center justify-center rounded-full"
+                style={{ color: "var(--green)" }}
+                title="Chapitre disponible hors-ligne"
               >
-                {downloading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Download className="h-4 w-4" />
-                )}
-              </button>
-            )
-          )}
+                <HardDrive className="h-4 w-4" />
+              </span>
+            ) : (
+              audio && (
+                <button
+                  type="button"
+                  onClick={handleDownloadCurrent}
+                  disabled={downloading}
+                  className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-50"
+                  style={{ color: "var(--text-primary)" }}
+                  title="Télécharger ce chapitre hors-ligne"
+                >
+                  {downloading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                </button>
+              )
+            ))}
 
           <button
             type="button"

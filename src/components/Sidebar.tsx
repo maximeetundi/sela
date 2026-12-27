@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { ReaderSettings, RecentChapter } from "../lib/types";
+import { isWebRuntime } from "../lib/api";
 import { CloudSession } from "../lib/cloud";
 import { useI18n } from "../lib/i18n";
 
@@ -112,6 +113,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectRecent,
 }) => {
   const { meta, t } = useI18n();
+  const isWeb = isWebRuntime();
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -360,30 +362,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="truncate">{t("nav.plans")}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenOffline}
-            className={`flex items-center justify-between rounded-xl transition-colors hover:bg-white/10 ${
-              collapsed
-                ? "w-full flex-col justify-center gap-1 py-2 text-[10px]"
-                : "h-10 px-3 text-[13px] font-medium"
-            }`}
-            style={{ color: "var(--text-nav)" }}
-            title={`Audio hors-ligne (${downloadedAudioCount} chapitres)`}
-          >
-            <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
-              <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
-              <span className="truncate">{collapsed ? t("nav.audioShort") : t("nav.offlineAudio")}</span>
-            </span>
-            {!collapsed && downloadedAudioCount > 0 && (
-              <span
-                className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
-              >
-                {downloadedAudioCount}
+          {!isWeb && (
+            <button
+              type="button"
+              onClick={onOpenOffline}
+              className={`flex items-center justify-between rounded-xl transition-colors hover:bg-white/10 ${
+                collapsed
+                  ? "w-full flex-col justify-center gap-1 py-2 text-[10px]"
+                  : "h-10 px-3 text-[13px] font-medium"
+              }`}
+              style={{ color: "var(--text-nav)" }}
+              title={`Audio hors-ligne (${downloadedAudioCount} chapitres)`}
+            >
+              <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
+                <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
+                <span className="truncate">{collapsed ? t("nav.audioShort") : t("nav.offlineAudio")}</span>
               </span>
-            )}
-          </button>
+              {!collapsed && downloadedAudioCount > 0 && (
+                <span
+                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                  style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+                >
+                  {downloadedAudioCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Compte & synchro + langue de l'interface + version en bas */}
@@ -620,25 +624,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <CheckSquare className="h-[18px] w-[18px] shrink-0" />
                   <span>{t("nav.plans")}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => run(onOpenOffline)}
-                  className="flex h-10 items-center justify-between rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
-                  style={{ color: "var(--text-nav)" }}
-                >
-                  <span className="flex items-center gap-3">
-                    <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
-                    <span>{t("nav.offlineAudio")}</span>
-                  </span>
-                  {downloadedAudioCount > 0 && (
-                    <span
-                      className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                      style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
-                    >
-                      {downloadedAudioCount}
+                {!isWeb && (
+                  <button
+                    type="button"
+                    onClick={() => run(onOpenOffline)}
+                    className="flex h-10 items-center justify-between rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
+                    style={{ color: "var(--text-nav)" }}
+                  >
+                    <span className="flex items-center gap-3">
+                      <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
+                      <span>{t("nav.offlineAudio")}</span>
                     </span>
-                  )}
-                </button>
+                    {downloadedAudioCount > 0 && (
+                      <span
+                        className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
+                      >
+                        {downloadedAudioCount}
+                      </span>
+                    )}
+                  </button>
+                )}
               </nav>
 
               {/* Outils de lecture */}

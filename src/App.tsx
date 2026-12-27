@@ -22,7 +22,7 @@ import { TopBar } from "./components/TopBar";
 import { VersionsModal } from "./components/VersionsModal";
 import { useAutoScroll } from "./hooks/useAutoScroll";
 import { AiConfig, DEFAULT_AI_CONFIG, parseAiConfig } from "./lib/ai";
-import { api } from "./lib/api";
+import { api, isWebRuntime } from "./lib/api";
 import {
   cloudApi,
   CloudQuota,
@@ -1379,7 +1379,7 @@ export default function App() {
         openAudioPromptForCurrent("unavailable", verseNum);
         return;
       }
-      if (!chapter?.audio?.downloaded) {
+      if (!isWebRuntime() && !chapter?.audio?.downloaded) {
         openAudioPromptForCurrent("download_needed", verseNum);
         return;
       }
@@ -1394,7 +1394,7 @@ export default function App() {
         openAudioPromptForCurrent("unavailable");
         return;
       }
-      if (!chapter?.audio?.downloaded) {
+      if (!isWebRuntime() && !chapter?.audio?.downloaded) {
         openAudioPromptForCurrent("download_needed");
         return;
       }

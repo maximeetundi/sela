@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, isWebRuntime } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { BookInfo, Bookmark, CrossReferenceItem } from "../lib/types";
 
@@ -278,7 +278,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   : t("companion.chapterSingle", { count: chapterCount })}
               </div>
 
-              {versionId === "ls1910" && (
+              {!isWebRuntime() && versionId === "ls1910" && (
                 <>
                   <div
                     className="flex items-center justify-between rounded-lg px-3 py-2 text-xs"

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Download, FolderInput, Headphones, Loader2, Play, VolumeX, X } from "lucide-react";
+import { isWebRuntime } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 
 export interface AudioPromptState {
@@ -68,7 +69,8 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
     }
   };
 
-  const isDownloadNeeded = state.kind === "download_needed";
+  const isWeb = isWebRuntime();
+  const isDownloadNeeded = !isWeb && state.kind === "download_needed";
 
   return (
     <div
@@ -142,9 +144,13 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
                   ref: refLabel,
                   version: state.versionShort,
                 })
-              : t("audioPrompt.unavailableDesc", {
-                  versionName: state.versionName || state.versionShort,
-                })}
+              : isWeb
+                ? `L'audio n'est pas encore disponible pour le moment pour la version ${
+                    state.versionName || state.versionShort
+                  }.`
+                : t("audioPrompt.unavailableDesc", {
+                    versionName: state.versionName || state.versionShort,
+                  })}
           </p>
 
           {error && (
@@ -212,21 +218,23 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenOfflineManager();
-                }}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-opacity hover:opacity-90"
-                style={{
-                  backgroundColor: "var(--inverse-bg)",
-                  color: "var(--inverse-fg)",
-                }}
-              >
-                <FolderInput className="h-4 w-4" />
-                <span>{t("audioPrompt.importLocal")}</span>
-              </button>
+              {!isWeb && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenOfflineManager();
+                  }}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: "var(--inverse-bg)",
+                    color: "var(--inverse-fg)",
+                  }}
+                >
+                  <FolderInput className="h-4 w-4" />
+                  <span>{t("audioPrompt.importLocal")}</span>
+                </button>
+              )}
 
               {hasLsg1910 && (
                 <button

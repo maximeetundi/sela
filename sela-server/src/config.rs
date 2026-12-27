@@ -74,8 +74,11 @@ impl Config {
             env::var("SMTP_FROM").unwrap_or_else(|_| "Sela Bible <no-reply@sela-bible.local>".to_string());
         let smtp_tls = env::var("SMTP_TLS").unwrap_or_else(|_| "none".to_string());
 
-        let r2_public_base_url = env::var("R2_PUBLIC_BASE_URL")
-            .unwrap_or_default()
+        let r2_public_base_url = env::var("PUBLIC_BASE_URL")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| env::var("R2_PUBLIC_BASE_URL").ok().filter(|s| !s.trim().is_empty()))
+            .unwrap_or_else(|| "https://sela.wdmanager.store".to_string())
             .trim_end_matches('/')
             .to_string();
 

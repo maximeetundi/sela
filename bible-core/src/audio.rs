@@ -20,6 +20,34 @@ pub fn build_audio_client() -> Result<reqwest::Client> {
         .context("Impossible de créer le client HTTP audio")
 }
 
+pub fn sela_audio_base_url() -> String {
+    std::env::var("SELA_AUDIO_BASE_URL")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "https://sela.wdmanager.store".to_string())
+}
+
+async fn download_chapter_prefer_vps(
+    client: &reqwest::Client,
+    book_nr: u32,
+    chapter: u32,
+    fallback_url: &str,
+    final_path: &PathBuf,
+) -> Result<u64> {
+    let vps_url = format!("{}/api/audio/stream/{}/{}", sela_audio_base_url(), book_nr, chapter);
+    match download_url_to_file(client, &vps_url, final_path).await {
+        Ok(len) => Ok(len),
+        Err(vps_err) => {
+            if !fallback_url.trim().is_empty() && fallback_url != vps_url {
+                download_url_to_file(client, fallback_url, final_path).await
+            } else {
+                Err(vps_err)
+            }
+        }
+    }
+}
+
 /// Télécharge de manière atomique le MP3 d'un chapitre dans `<data_dir>/audio/<filename>`.
 pub async fn download_chapter(
     db: &Database,
@@ -43,7 +71,7 @@ pub async fn download_chapter(
     }
 
     let client = build_audio_client()?;
-    let len = download_url_to_file(&client, &info.remote_url, &final_path).await?;
+    let len = download_chapter_prefer_vps(&client, book_nr, chapter, &info.remote_url, &final_path).await?;
     db.mark_audio_downloaded(book_nr, chapter, len)?;
     Ok((final_path, len))
 }
@@ -192,7 +220,7 @@ pub fn start_batch_download(
 
             handles.push(tokio::spawn(async move {
                 let _permit = permit;
-                match download_url_to_file(&client_clone, &remote_url, &local_path).await {
+                match download_chapter_prefer_vps(&client_clone, book_nr, chapter, &remote_url, &local_path).await {
                     Ok(len) => {
                         let _ = db_clone.mark_audio_downloaded(book_nr, chapter, len);
                         let mut guard = state_clone.lock().unwrap();
