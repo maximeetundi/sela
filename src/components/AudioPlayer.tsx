@@ -167,6 +167,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setError(null);
     setCurrentTime(0);
     setDuration(0);
+    onDurationChange?.(0);
 
     if (!visible || !audio) {
       setTrackSrc(null);
@@ -305,11 +306,23 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         src={srcUrl || undefined}
         preload="metadata"
         onLoadStart={() => setLoading(true)}
-        onCanPlay={() => {
+        onCanPlay={(e) => {
           setLoading(false);
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) {
+            setDuration(d);
+            onDurationChange?.(d);
+          }
           if (trackSrc && pendingAutoPlayKeyRef.current === trackSrc.key) {
             pendingAutoPlayKeyRef.current = null;
             audioRef.current?.play().catch(() => {});
+          }
+        }}
+        onDurationChange={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) {
+            setDuration(d);
+            onDurationChange?.(d);
           }
         }}
         onPlay={(e) => {
@@ -355,6 +368,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       {minimized ? (
         /* Mini-pilule flottante compacte (lecture continue en arrière-plan) */
         <div
+          data-audio-bar
           className="fixed bottom-4 right-3 z-30 flex items-center gap-1.5 overflow-hidden rounded-full border pl-1.5 pr-2 py-1.5 backdrop-blur-md lg:bottom-5 lg:right-5"
           style={{
             backgroundColor: "var(--bg-elevated)",
@@ -433,6 +447,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </div>
       ) : (
         <div
+          data-audio-bar
           className={`fixed bottom-0 left-0 right-0 z-30 border-t backdrop-blur-md transition-[left] duration-200 ${
             sidebarCollapsed ? "lg:left-[64px]" : "lg:left-[220px]"
           }`}

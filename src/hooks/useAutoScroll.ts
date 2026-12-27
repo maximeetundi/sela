@@ -17,6 +17,27 @@ interface UseAutoScrollOptions {
   onReachBottomNext: () => void;
 }
 
+function getScrollMetrics() {
+  const scroller = (document.scrollingElement || document.documentElement) as HTMLElement;
+  const scrollHeight = Math.max(
+    scroller?.scrollHeight ?? 0,
+    document.documentElement.scrollHeight,
+    document.body.scrollHeight,
+  );
+  const currentY = Math.max(window.scrollY || 0, scroller?.scrollTop ?? 0);
+  const maxScroll = Math.max(0, scrollHeight - window.innerHeight);
+  return { scroller, currentY, maxScroll };
+}
+
+function isIgnoredControlTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      'button, input, select, textarea, [data-autoscroll-trigger], [data-audio-bar], [role="dialog"]',
+    ),
+  );
+}
+
 export function useAutoScroll({
   enabled,
   onStop,
@@ -38,6 +59,7 @@ export function useAutoScroll({
   const manualPausedRef = useRef(false);
   const resumeTimerRef = useRef<number | null>(null);
   const bottomTimerRef = useRef<number | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
   const accumRef = useRef(0);
   const lastFrameRef = useRef<number | null>(null);
 
@@ -72,17 +94,19 @@ export function useAutoScroll({
   // Réinitialise le timer de fin de chapitre quand on change de chapitre
   useEffect(() => {
     accumRef.current = 0;
+    lastFrameRef.current = null;
     if (bottomTimerRef.current !== null) {
       window.clearTimeout(bottomTimerRef.current);
       bottomTimerRef.current = null;
     }
   }, [chapterKey]);
 
-  // Détection respectueuse du scroll manuel
+  // Détection respectueuse du scroll manuel (sans faux déclenchement tactile sur les contrôles)
   useEffect(() => {
     if (!enabled) {
       setManualPaused(false);
       manualPausedRef.current = false;
+      touchStartYRef.current = null;
       if (resumeTimerRef.current !== null) {
         window.clearTimeout(resumeTimerRef.current);
         resumeTimerRef.current = null;
@@ -118,6 +142,32 @@ export function useAutoScroll({
       }, 2500);
     };
 
+    const onWheel = (e: WheelEvent) => {
+      if (isIgnoredControlTarget(e.target)) return;
+      if (Math.abs(e.deltaY) < 4) return;
+      triggerManualScroll();
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (isIgnoredControlTarget(e.target)) {
+        touchStartYRef.current = null;
+        return;
+      }
+      touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchStartYRef.current === null || isIgnoredControlTarget(e.target)) return;
+      const y = e.touches[0]?.clientY;
+      if (typeof y !== "number") return;
+      if (Math.abs(y - touchStartYRef.current) < 12) return;
+      triggerManualScroll();
+    };
+
+    const onTouchEnd = () => {
+      touchStartYRef.current = null;
+    };
+
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -133,13 +183,19 @@ export function useAutoScroll({
       }
     };
 
-    window.addEventListener("wheel", triggerManualScroll, { passive: true });
-    window.addEventListener("touchmove", triggerManualScroll, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
     window.addEventListener("keydown", onKey, { passive: true });
 
     return () => {
-      window.removeEventListener("wheel", triggerManualScroll);
-      window.removeEventListener("touchmove", triggerManualScroll);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
       window.removeEventListener("keydown", onKey);
       if (resumeTimerRef.current !== null) {
         window.clearTimeout(resumeTimerRef.current);
@@ -148,13 +204,12 @@ export function useAutoScroll({
     };
   }, [enabled]);
 
-  // Suivi exact par verset quand le chapitre possède des horodatages `verse_timestamps`
+  // Saut doux uniquement lors d'un grand déplacement (ex. clic/seek sur un verset éloigné)
   useEffect(() => {
     if (
       !enabled ||
       mode !== "sync_audio" ||
       !audioPlaying ||
-      !hasExactTimestamps ||
       !activeAudioVerse ||
       manualPausedRef.current
     ) {
@@ -163,12 +218,13 @@ export function useAutoScroll({
     const el = document.getElementById(`verse-${activeAudioVerse}`);
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    if (rect.top < 110 || rect.bottom > window.innerHeight - 160) {
+    const targetY = window.innerHeight * 0.35;
+    if (Math.abs(rect.top - targetY) > window.innerHeight * 0.75) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-  }, [enabled, mode, audioPlaying, hasExactTimestamps, activeAudioVerse]);
+  }, [enabled, mode, audioPlaying, activeAudioVerse]);
 
-  // Boucle requestAnimationFrame sub-pixel ultra fluide
+  // Boucle requestAnimationFrame sub-pixel continue sur Web, Mobile et Desktop
   useEffect(() => {
     if (!enabled) {
       lastFrameRef.current = null;
@@ -184,37 +240,43 @@ export function useAutoScroll({
       if (lastFrameRef.current === null) {
         lastFrameRef.current = now;
       }
-      const dt = Math.min(0.1, (now - lastFrameRef.current) / 1000);
+      const dt = Math.min(0.1, Math.max(0, (now - lastFrameRef.current) / 1000));
       lastFrameRef.current = now;
 
       const o = optsRef.current;
+      const { scroller, currentY, maxScroll } = getScrollMetrics();
 
-      // En mode synchronisé exact avec horodatages versets, le suivi par verset gère le scroll
-      if (
-        o.mode === "sync_audio" &&
-        o.audioPlaying &&
-        o.hasExactTimestamps &&
-        o.activeAudioVerse
-      ) {
-        accumRef.current = 0;
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      const maxScroll = Math.max(
-        0,
-        document.documentElement.scrollHeight - window.innerHeight,
-      );
-
-      // Calcule la vitesse effective : l'accélération audio (`playbackRate`) accélère aussi le défilement dans tous les modes
-      let speed = o.speedPxPerSec;
+      // Vitesse continue : suit l'audio + ajustement fin + vitesse de lecture (`playbackRate`)
       const rate = Math.max(0.5, o.playbackRate);
-      if (o.mode === "sync_audio" && o.audioPlaying && o.audioDuration > 5 && maxScroll > 0) {
-        const baseSyncSpeed = (maxScroll / o.audioDuration) * rate;
-        const fineFactor = Math.max(0.5, Math.min(2.5, o.speedPxPerSec / 32));
-        speed = Math.max(6, Math.min(600, baseSyncSpeed * fineFactor));
+      let speed = o.speedPxPerSec;
+
+      if (o.mode === "sync_audio" && o.audioPlaying) {
+        const baseSyncSpeed =
+          o.audioDuration > 5 && maxScroll > 0
+            ? (maxScroll / o.audioDuration) * rate
+            : o.speedPxPerSec * rate;
+        const fineFactor = Math.max(0.4, Math.min(3.0, o.speedPxPerSec / 32));
+        speed = Math.max(8, Math.min(600, baseSyncSpeed * fineFactor));
+
+        // Ajustement fluide pour rester aligné sur le verset actif sans jamais figer le défilement
+        if (o.activeAudioVerse) {
+          const el = document.getElementById(`verse-${o.activeAudioVerse}`);
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom < 110) {
+              speed = Math.max(4, speed * 0.2);
+            } else if (rect.top > window.innerHeight * 0.58) {
+              speed = Math.min(
+                600,
+                Math.max(speed, (rect.top - window.innerHeight * 0.35) * 1.4),
+              );
+            }
+          }
+        }
       } else if (o.audioPlaying) {
         speed = Math.max(6, Math.min(600, o.speedPxPerSec * rate));
+      } else {
+        speed = Math.max(6, Math.min(600, o.speedPxPerSec));
       }
 
       if (Math.abs(speed - lastReportedSpeed) >= 1) {
@@ -223,7 +285,7 @@ export function useAutoScroll({
       }
 
       if (!manualPausedRef.current && maxScroll > 0) {
-        const atBottom = window.scrollY >= maxScroll - 3;
+        const atBottom = currentY >= maxScroll - 3;
         if (atBottom) {
           accumRef.current = 0;
           if (!o.audioPlaying && o.nextChapterAtBottom && bottomTimerRef.current === null) {
@@ -241,7 +303,11 @@ export function useAutoScroll({
           if (accumRef.current >= 1) {
             const whole = Math.floor(accumRef.current);
             accumRef.current -= whole;
-            window.scrollBy(0, whole);
+            const nextY = Math.min(maxScroll, currentY + whole);
+            window.scrollTo(0, nextY);
+            if (Math.abs((window.scrollY || scroller.scrollTop) - currentY) < 0.5) {
+              scroller.scrollTop = nextY;
+            }
           }
         }
       }

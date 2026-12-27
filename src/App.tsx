@@ -1224,6 +1224,12 @@ export default function App() {
     }
   }, [audioPlaying, audioVisible, settings.autoScrollMode]);
 
+  // Les horodatages exacts stockés en base proviennent uniquement de LSG 1910
+  const activeVerseTimestamps = useMemo(
+    () => (currentVersion === "ls1910" ? (chapter?.verse_timestamps ?? []) : []),
+    [currentVersion, chapter?.verse_timestamps],
+  );
+
   const { manualPaused: autoScrollManualPaused, effectiveSpeed: autoScrollEffectiveSpeed } =
     useAutoScroll({
       enabled: autoScrollEnabled,
@@ -1236,7 +1242,7 @@ export default function App() {
       audioDuration,
       playbackRate: settings.playbackRate,
       activeAudioVerse: audioVisible ? activeAudioVerse : null,
-      hasExactTimestamps: (chapter?.verse_timestamps?.length ?? 0) > 0,
+      hasExactTimestamps: activeVerseTimestamps.length > 0,
       chapterKey: `${currentVersion}:${bookNr}:${chapterNr}`,
       onReachBottomNext: handleScrollBottomNext,
     });
@@ -1836,7 +1842,7 @@ export default function App() {
           handleChangePrimaryVersion(fallback);
         }}
         verses={chapter?.verses ?? []}
-        verseTimestamps={chapter?.verse_timestamps ?? []}
+        verseTimestamps={activeVerseTimestamps}
         audio={chapter?.audio ?? null}
         autoPlaySignal={autoPlaySignal}
         seekVerseRequest={seekVerseRequest}
