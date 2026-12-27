@@ -673,6 +673,9 @@ const FR = {
   "app.compareHeading": "Comparer — {ref}",
   "companion.closePanel": "Fermer le panneau",
   "companion.editNoteTip": "Cliquer pour ouvrir et modifier dans l'éditeur",
+
+  "auth.loginShort": "Connexion",
+  "auth.errLoginFailed": "Connexion impossible.",
 } as const;
 
 export type TranslationKey = keyof typeof FR;
@@ -1223,6 +1226,9 @@ const EN: Dict = {
   "app.compareHeading": "Compare — {ref}",
   "companion.closePanel": "Close panel",
   "companion.editNoteTip": "Click to open and edit in editor",
+
+  "auth.loginShort": "Sign in",
+  "auth.errLoginFailed": "Sign in failed.",
 };
 
 const ES: Dict = {
@@ -1715,6 +1721,9 @@ const ES: Dict = {
   "companion.editNoteTip": "Haz clic para abrir y editar",
 
   "ai.localHistory": "Historial privado",
+
+  "auth.loginShort": "Iniciar sesión",
+  "auth.errLoginFailed": "No se pudo iniciar sesión.",
 };
 
 const PT: Dict = {
@@ -2197,6 +2206,9 @@ const PT: Dict = {
   "companion.editNoteTip": "Clique para abrir e editar",
 
   "ai.localHistory": "Histórico privado",
+
+  "auth.loginShort": "Entrar",
+  "auth.errLoginFailed": "Não foi possível entrar.",
 };
 
 const DE: Dict = {
@@ -2681,6 +2693,9 @@ const DE: Dict = {
   "companion.editNoteTip": "Klicken zum Bearbeiten",
 
   "ai.localHistory": "Privater Verlauf",
+
+  "auth.loginShort": "Anmelden",
+  "auth.errLoginFailed": "Anmeldung fehlgeschlagen.",
 };
 
 const AR: Dict = {
@@ -3165,6 +3180,9 @@ const AR: Dict = {
   "companion.editNoteTip": "اضغط للفتح والتعديل في المحرر",
 
   "ai.localHistory": "سجل خاص",
+
+  "auth.loginShort": "تسجيل الدخول",
+  "auth.errLoginFailed": "تعذّر تسجيل الدخول.",
 };
 
 
@@ -3521,6 +3539,9 @@ const IT: Dict = {
   "companion.editNoteTip": "Clicca per aprire e modificare",
 
   "ai.localHistory": "Cronologia privata",
+
+  "auth.loginShort": "Accedi",
+  "auth.errLoginFailed": "Accesso non riuscito.",
 };
 
 const RU: Dict = {
@@ -3876,6 +3897,9 @@ const RU: Dict = {
   "companion.editNoteTip": "Нажмите для редактирования",
 
   "ai.localHistory": "Личная история",
+
+  "auth.loginShort": "Вход",
+  "auth.errLoginFailed": "Не удалось войти.",
 };
 
 const ZH: Dict = {
@@ -4231,6 +4255,9 @@ const ZH: Dict = {
   "companion.editNoteTip": "点击在编辑器中打开",
 
   "ai.localHistory": "私人历史记录",
+
+  "auth.loginShort": "登录",
+  "auth.errLoginFailed": "登录失败。",
 };
 
 const SW: Dict = {
@@ -4586,6 +4613,9 @@ const SW: Dict = {
   "companion.editNoteTip": "Bofya kufungua na kuhariri",
 
   "ai.localHistory": "Historia ya faragha",
+
+  "auth.loginShort": "Ingia",
+  "auth.errLoginFailed": "Imeshindwa kuingia.",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {

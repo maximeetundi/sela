@@ -138,7 +138,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
       onAuthenticated(session, quota);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Connexion impossible.");
+      setError(err instanceof Error ? err.message : t("auth.errLoginFailed"));
     } finally {
       setBusy(false);
     }
@@ -217,9 +217,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             </span>
             <div>
               <h2 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                {step === "email" && t("auth.signIn")}
+                {step === "email" && t("auth.loginShort")}
                 {step === "register" && t("auth.createAccount")}
-                {step === "login" && t("auth.signIn")}
+                {step === "login" && t("auth.loginShort")}
                 {step === "reset" && t("auth.resetPin")}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>

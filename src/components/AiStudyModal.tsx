@@ -1658,7 +1658,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   <Sparkles className="h-3.5 w-3.5" />
                 </span>
                 <span className="truncate text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                  {cloudSession ? `Sela IA • ${tierMeta.label}` : "Connexion IA"}
+                  {cloudSession ? `Sela • ${tierMeta.label}` : t("auth.loginShort")}
                 </span>
                 {tokensRemainingLabel && (
                   <span
@@ -2179,7 +2179,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                       }}
                     >
                       <Settings className="h-3 w-3" />
-                      {cloudSession ? "Quota & offres" : "Se connecter"}
+                      {cloudSession ? t("auth.viewPlans") : t("auth.loginShort")}
                     </button>
                     {lastFailedSend && (
                       <button
