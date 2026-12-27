@@ -24,6 +24,7 @@ import {
   hasServerAudio,
   isWebRuntime,
 } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import {
   getActiveVerseAtTime,
   getVerseSeekTime,
@@ -94,6 +95,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   onChapterDownloaded,
   onClose,
 }) => {
+  const { t } = useI18n();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [trackSrc, setTrackSrc] = useState<{ key: string; url: string } | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -509,7 +511,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 ) : (
                   <HardDrive className="h-3 w-3 shrink-0" />
                 )}
-                <span>{audioMode === "online" ? "En ligne" : "Local"}</span>
+                <span>{audioMode === "online" ? t("audio.online") : t("audio.local")}</span>
               </button>
             )}
             <button
@@ -560,14 +562,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             </div>
             <div className="text-[11px] leading-tight" style={{ color: "var(--text-muted)" }}>
               {audio
-                ? isWebRuntime()
-                  ? "Audio en ligne • Serveur Sela"
-                  : audio.downloaded
-                    ? "Audio hors-ligne • Local"
-                    : audioMode === "online"
-                      ? "Mode En ligne • Serveur Sela"
-                      : "Streaming • Serveur Sela"
-                : "Audio non disponible pour le moment"}
+                ? isWebRuntime() || !audio.downloaded
+                  ? t("audio.onlineSource")
+                  : t("audio.offlineSource")
+                : t("audio.unavailableNow")}
               {activeVerseInfo && (
                 <span style={{ color: "var(--accent)" }}>
                   {" "}
@@ -664,7 +662,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 <HardDrive className="h-3.5 w-3.5 shrink-0" />
               )}
               <span className="hidden md:inline">
-                {audioMode === "online" ? "En ligne" : "Hors-ligne"}
+                {audioMode === "online" ? t("audio.online") : t("audio.offline")}
               </span>
             </button>
           )}

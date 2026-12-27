@@ -146,9 +146,9 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
                   ref: refLabel,
                   version: state.versionShort,
                 })
-              : `L'audio n'est pas encore disponible sur le serveur pour la version ${
-                  state.versionName || state.versionShort
-                }.`}
+              : t("audioPrompt.unavailableServerDesc", {
+                  versionName: state.versionName || state.versionShort,
+                })}
           </p>
 
           {error && (
@@ -211,7 +211,7 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
                 style={{ color: "var(--blue)" }}
               >
                 <Play className="h-3 w-3" />
-                <span>Passer en mode En ligne et écouter</span>
+                <span>{t("audioPrompt.switchOnlineAndPlay")}</span>
               </button>
             </div>
           ) : (
@@ -228,7 +228,7 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
                   }}
                 >
                   <Headphones className="h-3.5 w-3.5 shrink-0" />
-                  <span>Écouter en {v.label}</span>
+                  <span>{t("audioPrompt.listenIn", { version: v.label })}</span>
                 </button>
               ))}
 

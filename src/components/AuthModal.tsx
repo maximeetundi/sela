@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { cloudApi, CloudQuota, CloudSession } from "../lib/cloud";
+import { useI18n } from "../lib/i18n";
 
 interface AuthModalProps {
   open: boolean;
@@ -22,6 +23,7 @@ interface AuthModalProps {
 type Step = "email" | "register" | "login" | "reset";
 
 export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onClose }) => {
+  const { t } = useI18n();
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -215,10 +217,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             </span>
             <div>
               <h2 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                {step === "email" && "Compte Sela"}
-                {step === "register" && "Créer ton compte Sela"}
-                {step === "login" && "Connexion sécurisée"}
-                {step === "reset" && "Réinitialiser le PIN"}
+                {step === "email" && t("auth.signIn")}
+                {step === "register" && t("auth.createAccount")}
+                {step === "login" && t("auth.signIn")}
+                {step === "reset" && t("auth.resetPin")}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                 E-mail + PIN 5 chiffres + OTP e-mail
@@ -230,7 +232,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"
             style={{ color: "var(--text-secondary)" }}
-            aria-label="Fermer"
+            aria-label={t("ai.close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -286,7 +288,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
             <form onSubmit={handleRequestOtp} className="space-y-3">
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Adresse e-mail
+                  {t("auth.emailAddress")}
                 </span>
                 <div className="relative">
                   <Mail
@@ -320,7 +322,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 }}
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-                Recevoir mon code OTP
+                {t("auth.continueOtp")}
               </button>
             </form>
           )}
@@ -439,7 +441,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 }}
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                Créer mon compte gratuit
+                {t("auth.createAccount")}
               </button>
               <button
                 type="button"
@@ -523,7 +525,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 }}
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                Se connecter
+                {t("auth.signIn")}
               </button>
 
               <div className="flex items-center justify-between pt-1 text-xs">
@@ -543,7 +545,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                   className="font-semibold hover:underline"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  PIN oublié ?
+                  {t("auth.forgotPin")}
                 </button>
               </div>
             </form>
@@ -622,7 +624,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 }}
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                Mettre à jour mon PIN
+                {t("auth.updatePin")}
               </button>
             </form>
           )}

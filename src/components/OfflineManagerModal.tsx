@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { api, formatBytes, hasServerAudio, SERVER_AUDIO_VERSIONS } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import { AudioMode, AudioStatsResponse, DownloadState } from "../lib/types";
 
 interface OfflineManagerModalProps {
@@ -30,6 +31,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
   onAudioChanged,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [selectedVersionId, setSelectedVersionId] = useState<string>(
     hasServerAudio(defaultVersionId) ? defaultVersionId : "ls1910",
   );
@@ -185,7 +187,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
         >
           <div className="flex items-center gap-2">
             <HardDriveDownload className="h-5 w-5" style={{ color: "var(--green)" }} />
-            <h2 className="text-base font-bold">Audio (En ligne &amp; Hors-ligne)</h2>
+            <h2 className="text-base font-bold">{t("audio.managerTitle")}</h2>
           </div>
           <button
             type="button"
@@ -208,7 +210,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
             }}
           >
             <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-              Mode de lecture audio
+              {t("audio.mode")}
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
@@ -222,10 +224,10 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
               >
                 <span className="flex items-center gap-2 text-sm font-bold" style={{ color: audioMode === "online" ? "var(--blue)" : "var(--text-primary)" }}>
                   <Wifi className="h-4 w-4 shrink-0" />
-                  <span>En ligne</span>
+                  <span>{t("audio.online")}</span>
                 </span>
                 <span className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
-                  Écoute instantanée depuis le serveur Sela (0 Mo stocké)
+                  {t("audio.onlineDesc")}
                 </span>
               </button>
               <button
@@ -239,10 +241,10 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
               >
                 <span className="flex items-center gap-2 text-sm font-bold" style={{ color: audioMode === "offline" ? "var(--green)" : "var(--text-primary)" }}>
                   <HardDrive className="h-4 w-4 shrink-0" />
-                  <span>Hors-ligne</span>
+                  <span>{t("audio.offline")}</span>
                 </span>
                 <span className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
-                  Télécharge les chapitres en local pour écouter sans internet
+                  {t("audio.offlineDesc")}
                 </span>
               </button>
             </div>
@@ -252,7 +254,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                 className="mb-1.5 text-[11px] font-bold uppercase tracking-wider"
                 style={{ color: "var(--text-muted)" }}
               >
-                Version audio sur le serveur (4 gratuites)
+                {t("audio.serverVersions")}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {SERVER_AUDIO_VERSIONS.map((v) => {
@@ -311,16 +313,16 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                     style={{ backgroundColor: "var(--blue)" }}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    Nouveau Testament
+                    {t("audio.newTestament")}
                   </button>
                   <button
                     type="button"
-                    onClick={() => startDownload([], "Toute la Bible (1 189 chapitres)")}
+                    onClick={() => startDownload([], t("audio.wholeBible"))}
                     className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                     style={{ backgroundColor: "var(--accent)" }}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    Toute la Bible
+                    {t("audio.wholeBible")}
                   </button>
                   {stats.downloaded_tracks > 0 && (
                     <button
@@ -339,7 +341,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                       ) : (
                         <Trash2 className="h-3.5 w-3.5" />
                       )}
-                      {confirmClearAll ? "Confirmer la suppression ?" : "Tout vider"}
+                      {confirmClearAll ? "Confirmer ?" : t("audio.clearAll")}
                     </button>
                   )}
                 </div>
@@ -379,7 +381,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                   style={{ backgroundColor: "var(--accent)" }}
                 >
                   <Square className="h-3 w-3 fill-current" />
-                  Arrêter
+                  {t("audio.stop")}
                 </button>
               </div>
               <div
@@ -421,18 +423,18 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
             className="grid grid-cols-2 rounded-xl p-1"
             style={{ backgroundColor: "var(--bg-surface)" }}
           >
-            {(["NT", "AT"] as const).map((t) => (
+            {(["NT", "AT"] as const).map((testament) => (
               <button
-                key={t}
+                key={testament}
                 type="button"
-                onClick={() => setTab(t)}
+                onClick={() => setTab(testament)}
                 className="rounded-lg py-1.5 text-xs font-semibold sm:text-sm"
                 style={{
-                  backgroundColor: tab === t ? "var(--bg-elevated)" : "transparent",
-                  color: tab === t ? "var(--text-primary)" : "var(--text-secondary)",
+                  backgroundColor: tab === testament ? "var(--bg-elevated)" : "transparent",
+                  color: tab === testament ? "var(--text-primary)" : "var(--text-secondary)",
                 }}
               >
-                {t === "NT" ? "Nouveau Testament" : "Ancien Testament"}
+                {testament === "NT" ? t("audio.newTestament") : t("audio.oldTestament")}
               </button>
             ))}
           </div>

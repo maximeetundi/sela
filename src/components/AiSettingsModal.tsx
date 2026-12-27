@@ -34,6 +34,7 @@ import {
   ServerAiModelTier,
   setCloudServerUrl,
 } from "../lib/cloud";
+import { useI18n } from "../lib/i18n";
 
 const AVATAR_COLORS = [
   "#3b82f6",
@@ -87,6 +88,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   onSaveConfig,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<"account" | "ai">("account");
   const [draft, setDraft] = useState<AiConfig>(config);
   const [models, setModels] = useState<ServerAiModelTier[]>([]);
@@ -179,7 +181,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
         bio: bio.trim(),
       });
       onUserUpdated?.(updated);
-      setProfileFeedback({ ok: true, msg: "Profil enregistré !" });
+      setProfileFeedback({ ok: true, msg: t("auth.profileSaved") });
     } catch (e) {
       setProfileFeedback({
         ok: false,
@@ -290,7 +292,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
             </span>
             <div>
               <h2 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                {tab === "account" ? "Mon compte & Profil" : "Assistant IA"}
+                {tab === "account" ? t("auth.accountProfile") : t("nav.aiAssistant")}
               </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                 {tab === "account"
@@ -329,7 +331,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               }}
             >
               <User className="h-3.5 w-3.5 shrink-0" />
-              <span>Mon compte</span>
+              <span>{t("auth.myAccount")}</span>
             </button>
             <button
               type="button"
@@ -341,7 +343,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               }}
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" />
-              <span>Assistant IA</span>
+              <span>{t("nav.aiAssistant")}</span>
             </button>
           </div>
         </div>
@@ -408,7 +410,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         }}
                       >
                         <LogOut className="h-3.5 w-3.5 shrink-0" />
-                        <span>Déconnexion</span>
+                        <span>{t("auth.signOut")}</span>
                       </button>
                     </div>
 
@@ -418,7 +420,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         className="block text-[11px] font-bold uppercase tracking-wider"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        Couleur de l&apos;avatar
+                        {t("auth.avatarColor")}
                       </span>
                       <div className="flex flex-wrap items-center gap-2">
                         {AVATAR_COLORS.map((hex) => {
@@ -448,7 +450,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         className="text-[11px] font-bold uppercase tracking-wider"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        Nom d&apos;affichage
+                        {t("auth.displayName")}
                       </span>
                       <input
                         type="text"
@@ -471,7 +473,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         className="text-[11px] font-bold uppercase tracking-wider"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        Bio ou verset favori
+                        {t("auth.bio")}
                       </span>
                       <textarea
                         rows={2}
@@ -504,7 +506,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         ) : (
                           <Save className="h-3.5 w-3.5 shrink-0" />
                         )}
-                        <span>Enregistrer le profil</span>
+                        <span>{t("auth.saveProfile")}</span>
                       </button>
                       {profileFeedback && (
                         <span
@@ -529,12 +531,12 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   >
                     <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
                       <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: "var(--green)" }} />
-                      <span>Quota IA ce mois-ci</span>
+                      <span>{t("auth.monthlyQuota")}</span>
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold" style={{ color: "var(--text-body)" }}>
-                          Tokens utilisés
+                          {t("auth.tokensUsed")}
                         </span>
                         <span className="font-bold" style={{ color: "var(--text-primary)" }}>
                           {formatNumber(usedTokens)} / {formatNumber(limitTokens)}
@@ -582,7 +584,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         ) : (
                           <RefreshCw className="h-3.5 w-3.5 shrink-0" />
                         )}
-                        <span>Synchroniser maintenant</span>
+                        <span>{t("auth.syncNow")}</span>
                       </button>
                       <button
                         type="button"
@@ -594,7 +596,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         }}
                       >
                         <Crown className="h-3.5 w-3.5 shrink-0" />
-                        <span>Voir les offres</span>
+                        <span>{t("auth.viewPlans")}</span>
                       </button>
                     </div>
                     {lastSync && (
@@ -752,7 +754,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                     >
                       <span className="flex items-center gap-2">
                         <KeyRound className="h-4 w-4 shrink-0" style={{ color: "var(--blue)" }} />
-                        <span>Modifier mon code PIN (5 chiffres)</span>
+                        <span>{t("auth.changePin")}</span>
                       </span>
                       {showPinForm ? (
                         <ChevronUp className="h-4 w-4 shrink-0" />
@@ -824,7 +826,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                             }}
                           >
                             {savingPin && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
-                            <span>Mettre à jour le PIN</span>
+                            <span>{t("auth.updatePin")}</span>
                           </button>
                           {pinFeedback && (
                             <span
@@ -855,14 +857,13 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                       style={{ color: "var(--text-primary)" }}
                     >
                       <Cloud className="h-4 w-4 shrink-0" style={{ color: "var(--blue)" }} />
-                      <span>Non connecté</span>
+                      <span>{t("auth.notSignedIn")}</span>
                     </div>
                     <p
                       className="mt-1 text-xs leading-relaxed"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      Connecte-toi (e-mail + PIN 5 chiffres + OTP) pour personnaliser ton profil,
-                      utiliser l&apos;IA biblique et synchroniser tes notes entre tes appareils.
+                      {t("auth.notSignedInDesc")}
                     </p>
                   </div>
                   <button
@@ -875,7 +876,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                     }}
                   >
                     <LogIn className="h-4 w-4 shrink-0" />
-                    <span>Se connecter</span>
+                    <span>{t("auth.signIn")}</span>
                   </button>
                 </div>
               )}
@@ -1067,7 +1068,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
             className="h-10 rounded-xl px-4 text-xs font-semibold hover:bg-white/10"
             style={{ color: "var(--text-secondary)" }}
           >
-            Fermer
+            {t("ai.close")}
           </button>
           {tab === "ai" && (
             <button
@@ -1080,7 +1081,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               }}
             >
               <Save className="h-3.5 w-3.5 shrink-0" />
-              <span>Enregistrer</span>
+              <span>{t("ai.save")}</span>
             </button>
           )}
         </div>

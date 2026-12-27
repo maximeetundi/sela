@@ -971,7 +971,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       ) : (
                         <LogIn className="h-4 w-4 shrink-0" />
                       )}
-                      <span>{cloudSession ? "Mon compte & Profil" : "Se connecter"}</span>
+                      <span>{cloudSession ? t("auth.accountProfile") : t("auth.signIn")}</span>
                     </button>
                     <button
                       type="button"
@@ -1120,8 +1120,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             }
             title={
               cloudSession
-                ? `Mon compte : ${cloudSession.user.email}`
-                : "Se connecter (compte Sela)"
+                ? `${t("auth.myAccount")} : ${cloudSession.user.email}`
+                : t("auth.signIn")
             }
           >
             {cloudSession ? (
@@ -1133,13 +1133,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                   {getUserInitials(cloudSession.user.display_name, cloudSession.user.email)}
                 </span>
                 <span className="max-w-[120px] truncate">
-                  {cloudSession.user.display_name || "Mon compte"}
+                  {cloudSession.user.display_name || t("auth.myAccount")}
                 </span>
               </>
             ) : (
               <>
                 <LogIn className="h-3.5 w-3.5 shrink-0" />
-                <span>Se connecter</span>
+                <span>{t("auth.signIn")}</span>
               </>
             )}
           </button>

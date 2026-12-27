@@ -372,11 +372,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   : "h-10 px-3 text-[13px] font-medium"
               }`}
               style={{ color: "var(--text-nav)" }}
-              title={`Audio (${settings.audioMode === "online" ? "En ligne" : "Hors-ligne"} • ${downloadedAudioCount} chapitres en local)`}
+              title={`Audio (${settings.audioMode === "online" ? t("audio.online") : t("audio.offline")} • ${downloadedAudioCount})`}
             >
               <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
                 <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
-                <span className="truncate">{collapsed ? t("nav.audioShort") : "Audio"}</span>
+                <span className="truncate">{t("nav.audioShort")}</span>
               </span>
               {!collapsed && (
                 <span
@@ -388,10 +388,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   }}
                 >
                   {settings.audioMode === "online"
-                    ? "En ligne"
+                    ? t("audio.online")
                     : downloadedAudioCount > 0
                       ? downloadedAudioCount
-                      : "Local"}
+                      : t("audio.local")}
                 </span>
               )}
             </button>
@@ -413,8 +413,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }
             title={
               cloudSession
-                ? `Connecté : ${cloudSession.user.email}`
-                : "Se connecter"
+                ? `${cloudSession.user.email}`
+                : t("auth.signIn")
             }
           >
             {collapsed ? (
@@ -441,7 +441,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <LogIn className="h-[15px] w-[15px] shrink-0" />
                 )}
                 <span className="truncate">
-                  {cloudSession ? (cloudSession.user.display_name || cloudSession.user.email) : "Se connecter"}
+                  {cloudSession ? (cloudSession.user.display_name || cloudSession.user.email) : t("auth.signIn")}
                 </span>
               </span>
             )}
@@ -683,7 +683,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     style={{ color: "var(--text-nav)" }}
                   >
                     <BookOpen className="h-[18px] w-[18px] shrink-0" />
-                    <span>Livres &amp; chapitres</span>
+                    <span>{t("nav.booksChapters")}</span>
                   </button>
                   {canParallel && (
                     <button
@@ -695,7 +695,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }}
                     >
                       <Columns2 className="h-[18px] w-[18px] shrink-0" />
-                      <span>Comparer en parallèle</span>
+                      <span>{t("nav.compareParallel")}</span>
                     </button>
                   )}
                   <button
@@ -707,7 +707,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                   >
                     <PanelRight className="h-[18px] w-[18px] shrink-0" />
-                    <span>Explorer &amp; Notes</span>
+                    <span>{t("nav.exploreNotes")}</span>
                   </button>
                   <button
                     type="button"
@@ -718,7 +718,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                   >
                     <ChevronsDown className="h-[18px] w-[18px] shrink-0" />
-                    <span>Défilement automatique</span>
+                    <span>{t("nav.autoScroll")}</span>
                   </button>
                   <button
                     type="button"
@@ -727,7 +727,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     style={{ color: "var(--text-nav)" }}
                   >
                     <Sparkles className="h-[18px] w-[18px] shrink-0 opacity-70" />
-                    <span>Paramètres IA</span>
+                    <span>{t("nav.aiSettings")}</span>
                   </button>
                 </div>
               </div>
@@ -811,7 +811,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Mode audio
+                    {t("audio.mode")}
                   </div>
                   <div
                     className="grid grid-cols-2 rounded-full p-1"
@@ -819,8 +819,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   >
                     {(
                       [
-                        { id: "online", label: "En ligne" },
-                        { id: "offline", label: "Hors-ligne" },
+                        { id: "online", label: t("audio.online") },
+                        { id: "offline", label: t("audio.offline") },
                       ] as const
                     ).map((m) => (
                       <button
@@ -939,7 +939,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="truncate">
                   {cloudSession
                     ? (cloudSession.user.display_name || cloudSession.user.email)
-                    : "Se connecter"}
+                    : t("auth.signIn")}
                 </span>
               </button>
               <button
