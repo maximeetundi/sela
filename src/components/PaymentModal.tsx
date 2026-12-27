@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Lock, ShieldCheck, User, X } from "lucide-react";
 import {
+  BillingDurationSpec,
   BillingPlan,
   cloudApi,
   CloudQuota,
@@ -141,11 +142,44 @@ const OperatorLogo: React.FC<{ code: string; name: string; size?: "sm" | "md" | 
   );
 };
 
+const DEFAULT_DURATIONS: BillingDurationSpec[] = [
+  { months: 1, days: 30, discount_percent: 0 },
+  { months: 3, days: 90, discount_percent: 10 },
+  { months: 6, days: 180, discount_percent: 15 },
+  { months: 12, days: 365, discount_percent: 20 },
+  { months: 24, days: 730, discount_percent: 30 },
+];
+
+function computeDurationAmountXaf(monthlyPriceXaf: number, spec: BillingDurationSpec): number {
+  const raw = Math.floor((Math.max(0, monthlyPriceXaf) * spec.months * (100 - spec.discount_percent)) / 100);
+  if (raw <= 0) return 0;
+  return Math.ceil(raw / 5) * 5;
+}
+
+function getDurationLabel(
+  t: (
+    key:
+      | "billing.dur1m"
+      | "billing.dur3m"
+      | "billing.dur6m"
+      | "billing.dur1y"
+      | "billing.dur2y",
+  ) => string,
+  months: number,
+): string {
+  if (months === 3) return t("billing.dur3m");
+  if (months === 6) return t("billing.dur6m");
+  if (months === 12) return t("billing.dur1y");
+  if (months === 24) return t("billing.dur2y");
+  return t("billing.dur1m");
+}
+
 interface PaymentModalProps {
   open: boolean;
   plan: BillingPlan | null;
   user: CloudUser;
   countries: SebPayCountry[];
+  durations?: BillingDurationSpec[];
   configured: boolean;
   onUserUpdated?: (user: CloudUser) => void;
   onQuotaUpdated?: (quota: CloudQuota) => void;
@@ -159,6 +193,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   plan,
   user,
   countries,
+  durations,
   configured,
   onUserUpdated,
   onQuotaUpdated,
@@ -166,6 +201,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 }) => {
   const { t, lang } = useI18n();
   const [step, setStep] = useState<CheckoutStep>("form");
+  const [selectedMonths, setSelectedMonths] = useState<number>(1);
   const [countryCode, setCountryCode] = useState("CM");
   const [operatorCode, setOperatorCode] = useState("mtn");
   const [phone, setPhone] = useState("");
@@ -184,6 +220,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     operator: SebPayOperator;
     phone: string;
     amountStr: string;
+    durationLabel: string;
   } | null>(null);
 
   const pollTimerRef = useRef<number | null>(null);
@@ -208,6 +245,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     if (!open || !plan) return;
     clearPolling();
     setStep("form");
+    setSelectedMonths(1);
     setErrorMsg(null);
     setFailReason(null);
     setSubscriptionId(null);
@@ -250,9 +288,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     );
   }, [currentCountry, operatorCode]);
 
-  const amountMinor = plan ? Math.ceil(Math.max(0, plan.price_xaf) / 5) * 5 : 0;
+  const availableDurations = useMemo<BillingDurationSpec[]>(() => {
+    return durations && durations.length > 0 ? durations : DEFAULT_DURATIONS;
+  }, [durations]);
+
+  const currentDuration = useMemo<BillingDurationSpec>(() => {
+    return (
+      availableDurations.find((d) => d.months === selectedMonths) ?? availableDurations[0]
+    );
+  }, [availableDurations, selectedMonths]);
+
+  const durationLabel = getDurationLabel(t, currentDuration.months);
+  const baseTotalMinor = plan ? Math.max(0, plan.price_xaf) * currentDuration.months : 0;
+  const amountMinor = plan ? computeDurationAmountXaf(plan.price_xaf, currentDuration) : 0;
   const currencyCode = currentCountry?.currency ?? "XAF";
-  const amountStr = `${formatNumber(amountMinor, lang)} ${formatCurrencyLabel(currencyCode)}`;
+  const curLabel = formatCurrencyLabel(currencyCode);
+  const amountStr = `${formatNumber(amountMinor, lang)} ${curLabel}`;
+  const baseTotalStr = `${formatNumber(baseTotalMinor, lang)} ${curLabel}`;
 
   const mismatch = useMemo(() => {
     if (!currentCountry || !currentOperator) return null;
@@ -367,6 +419,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         operator: activeOp.code,
         phone: phone.trim(),
         currency: currentCountry.currency,
+        duration_months: currentDuration.months,
       });
 
       const attempt = {
@@ -374,6 +427,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         operator: activeOp,
         phone: phone.trim(),
         amountStr,
+        durationLabel,
       };
       setLastAttempt(attempt);
       setSubscriptionId(res.subscription_id);
@@ -395,6 +449,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const handleBackToForm = () => {
     clearPolling();
     setStep("form");
+    setSelectedMonths(1);
     setErrorMsg(null);
     setCheckingManual(false);
   };
@@ -474,11 +529,21 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           >
             <div className="hidden items-center justify-between gap-2 md:flex">
               <span className="text-sm font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t("billing.sumItem", { plan: plan.name })}
+                {t("billing.sumItemDur", { plan: plan.name, duration: durationLabel })}
               </span>
-              <b className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                {amountStr}
-              </b>
+              <div className="text-right">
+                {currentDuration.discount_percent > 0 && (
+                  <div
+                    className="text-xs line-through opacity-70"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {baseTotalStr}
+                  </div>
+                )}
+                <b className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                  {amountStr}
+                </b>
+              </div>
             </div>
 
             <ul className="hidden list-none space-y-2.5 p-0 text-[13.5px] md:block">
@@ -680,6 +745,73 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   </div>
                 </div>
 
+                {/* 2b. Sélecteur de durée (1 mois, 3 mois, 6 mois, 1 an, 2 ans) */}
+                <div className="space-y-1.5">
+                  <span
+                    className="block text-xs font-bold uppercase tracking-wider"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {t("billing.durationLabel")}
+                  </span>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+                    {availableDurations.map((dur) => {
+                      const active = currentDuration.months === dur.months;
+                      const durPrice = computeDurationAmountXaf(plan.price_xaf, dur);
+                      const monthlyEq = Math.round(durPrice / dur.months);
+                      return (
+                        <button
+                          key={dur.months}
+                          type="button"
+                          onClick={() => {
+                            setSelectedMonths(dur.months);
+                            setErrorMsg(null);
+                          }}
+                          className="relative flex flex-col items-start justify-between rounded-xl border-[1.5px] px-2.5 py-2 text-left transition-all"
+                          style={{
+                            borderColor: active ? "var(--blue)" : "var(--border-subtle)",
+                            backgroundColor: active
+                              ? "color-mix(in srgb, var(--blue) 12%, var(--bg-canvas))"
+                              : "var(--bg-canvas)",
+                            boxShadow: active ? "0 0 0 1px var(--blue)" : "none",
+                          }}
+                        >
+                          <div className="flex w-full items-center justify-between gap-1">
+                            <span
+                              className="text-xs font-extrabold leading-tight"
+                              style={{ color: "var(--text-primary)" }}
+                            >
+                              {getDurationLabel(t, dur.months)}
+                            </span>
+                            {dur.discount_percent > 0 && (
+                              <span
+                                className="rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold leading-none"
+                                style={{
+                                  backgroundColor: "var(--green-soft)",
+                                  color: "var(--green)",
+                                }}
+                              >
+                                {t("billing.savePct", { pct: dur.discount_percent })}
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className="mt-1 text-[11px] font-bold leading-tight"
+                            style={{ color: active ? "var(--blue)" : "var(--text-body)" }}
+                          >
+                            {formatNumber(durPrice, lang)} {curLabel}
+                          </div>
+                          <div
+                            className="text-[10px] leading-tight"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            {t("billing.perMonth", { amount: `${formatNumber(monthlyEq, lang)}` })}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {!configured && (
                   <div
                     className="rounded-xl border px-3.5 py-2.5 text-xs font-semibold"
@@ -858,7 +990,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       className="text-sm font-semibold"
                       style={{ color: "var(--text-primary)" }}
                     >
-                      {t("billing.amountDueLabel")}
+                      {t("billing.amountDueDur", { duration: durationLabel })}
                     </div>
                     <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
                       {t("billing.noAutoRenew")}
@@ -1074,7 +1206,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     className="mx-auto max-w-[400px] text-sm leading-relaxed"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    {t("billing.okDesc", { plan: plan.name })}
+                    {t("billing.okDescDur", {
+                      plan: plan.name,
+                      duration: lastAttempt?.durationLabel || durationLabel,
+                    })}
                   </p>
                 </div>
                 <button

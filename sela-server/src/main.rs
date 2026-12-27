@@ -214,4 +214,31 @@ mod tests {
         assert!(normalize_sebpay_phone("CM", "237", "orange", "670123456").is_err());
         assert!(normalize_sebpay_phone("CM", "237", "mtn", "12").is_err());
     }
+
+    #[test]
+    fn test_billing_duration_pricing() {
+        use super::billing::{compute_duration_amount_xaf, resolve_billing_duration};
+
+        let d1 = resolve_billing_duration(1).unwrap();
+        let d3 = resolve_billing_duration(3).unwrap();
+        let d6 = resolve_billing_duration(6).unwrap();
+        let d12 = resolve_billing_duration(12).unwrap();
+        let d24 = resolve_billing_duration(24).unwrap();
+
+        assert_eq!(d1.days, 30);
+        assert_eq!(d3.days, 90);
+        assert_eq!(d6.days, 180);
+        assert_eq!(d12.days, 365);
+        assert_eq!(d24.days, 730);
+
+        assert_eq!(compute_duration_amount_xaf(3000, d1), 3000);
+        assert_eq!(compute_duration_amount_xaf(3000, d3), 8100);
+        assert_eq!(compute_duration_amount_xaf(3000, d6), 15300);
+        assert_eq!(compute_duration_amount_xaf(3000, d12), 28800);
+        assert_eq!(compute_duration_amount_xaf(3000, d24), 50400);
+
+        assert!(resolve_billing_duration(0).is_err());
+        assert!(resolve_billing_duration(2).is_err());
+        assert!(resolve_billing_duration(36).is_err());
+    }
 }

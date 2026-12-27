@@ -24,6 +24,7 @@ import {
   AiTierId,
 } from "../lib/ai";
 import {
+  BillingDurationSpec,
   BillingPlan,
   cloudApi,
   CloudQuota,
@@ -103,6 +104,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   const [serverMsg, setServerMsg] = useState<string | null>(null);
   const [checkingServer, setCheckingServer] = useState(false);
   const [momoCountries, setMomoCountries] = useState<SebPayCountry[]>([]);
+  const [momoDurations, setMomoDurations] = useState<BillingDurationSpec[]>([]);
   const [momoConfigured, setMomoConfigured] = useState(false);
   const [selectedPlanForPay, setSelectedPlanForPay] = useState<BillingPlan | null>(null);
 
@@ -155,6 +157,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
       .then((res) => {
         setMomoConfigured(res.configured);
         setMomoCountries(res.countries);
+        if (res.durations) setMomoDurations(res.durations);
       })
       .catch(() => {});
   }, [open, config, cloudSession]);
@@ -721,12 +724,27 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                               </div>
                             )}
                             {cloudQuota?.plan_id === plan.id && (
-                              <div
-                                className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold"
-                                style={{ color: "var(--green)" }}
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                                <span>{t("aiSettings.activePlan")}</span>
+                              <div className="mt-3 space-y-2">
+                                <div
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold"
+                                  style={{ color: "var(--green)" }}
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                  <span>{t("aiSettings.activePlan")}</span>
+                                </div>
+                                {plan.id !== "free" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenSebPayForm(plan)}
+                                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold transition-colors hover:bg-white/10"
+                                    style={{
+                                      borderColor: "var(--blue)",
+                                      color: "var(--blue)",
+                                    }}
+                                  >
+                                    {t("billing.renewExtend")}
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1094,6 +1112,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
           plan={selectedPlanForPay}
           user={cloudSession.user}
           countries={momoCountries}
+          durations={momoDurations}
           configured={momoConfigured}
           onUserUpdated={onUserUpdated}
           onQuotaUpdated={onQuotaUpdated}

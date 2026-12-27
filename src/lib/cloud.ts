@@ -95,10 +95,17 @@ export interface SebPayCountry {
   operators: SebPayOperator[];
 }
 
+export interface BillingDurationSpec {
+  months: number;
+  days: number;
+  discount_percent: number;
+}
+
 export interface PaymentCountriesResponse {
   configured: boolean;
   provider: string;
   countries: SebPayCountry[];
+  durations?: BillingDurationSpec[];
 }
 
 export interface CheckoutResponse {
@@ -109,6 +116,8 @@ export interface CheckoutResponse {
   provider: string;
   currency: string;
   amount_minor: number;
+  duration_months?: number;
+  duration_days?: number;
   status: string;
   message?: string;
 }
@@ -119,6 +128,8 @@ export interface SubscriptionStatusResponse {
   provider: string;
   currency: string;
   amount_minor: number;
+  duration_months?: number;
+  duration_days?: number;
   status: "pending" | "paid" | "failed" | string;
   user?: CloudUser;
   quota: CloudQuota;
@@ -525,6 +536,7 @@ export const cloudApi = {
     country?: string;
     operator?: string;
     phone?: string;
+    duration_months?: number;
   }): Promise<CheckoutResponse> {
     return cloudFetch<CheckoutResponse>("/api/v1/billing/checkout", {
       method: "POST",
@@ -535,6 +547,7 @@ export const cloudApi = {
         country: payload.country ?? "",
         operator: payload.operator ?? "",
         phone: payload.phone ?? "",
+        duration_months: payload.duration_months ?? 1,
       }),
     });
   },

@@ -228,11 +228,67 @@ pub async fn list_plans(State(state): State<AppState>) -> Result<Json<PlansRespo
     Ok(Json(PlansResponse { plans }))
 }
 
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct BillingDurationSpec {
+    pub months: i32,
+    pub days: i32,
+    pub discount_percent: i32,
+}
+
+pub const BILLING_DURATIONS: &[BillingDurationSpec] = &[
+    BillingDurationSpec {
+        months: 1,
+        days: 30,
+        discount_percent: 0,
+    },
+    BillingDurationSpec {
+        months: 3,
+        days: 90,
+        discount_percent: 10,
+    },
+    BillingDurationSpec {
+        months: 6,
+        days: 180,
+        discount_percent: 15,
+    },
+    BillingDurationSpec {
+        months: 12,
+        days: 365,
+        discount_percent: 20,
+    },
+    BillingDurationSpec {
+        months: 24,
+        days: 730,
+        discount_percent: 30,
+    },
+];
+
+pub fn resolve_billing_duration(months: i32) -> Result<BillingDurationSpec, AppError> {
+    BILLING_DURATIONS
+        .iter()
+        .copied()
+        .find(|d| d.months == months)
+        .ok_or_else(|| {
+            AppError::bad_request(
+                "Durée d'abonnement invalide (choisis 1, 3, 6, 12 ou 24 mois).",
+            )
+        })
+}
+
+pub fn compute_duration_amount_xaf(monthly_price_xaf: i32, spec: BillingDurationSpec) -> i32 {
+    let raw = (monthly_price_xaf as i64)
+        * (spec.months as i64)
+        * ((100 - spec.discount_percent) as i64)
+        / 100;
+    round_up_to_5(raw.max(0) as i32)
+}
+
 #[derive(Debug, Serialize)]
 pub struct PaymentCountriesResponse {
     pub configured: bool,
     pub provider: &'static str,
     pub countries: Vec<SebPayCountry>,
+    pub durations: Vec<BillingDurationSpec>,
 }
 
 pub async fn list_payment_countries(
@@ -259,6 +315,7 @@ pub async fn list_payment_countries(
         configured: sebpay_configured(&state),
         provider: "sebpay",
         countries,
+        durations: BILLING_DURATIONS.to_vec(),
     }))
 }
 
@@ -275,10 +332,16 @@ pub struct CheckoutRequest {
     pub operator: String,
     #[serde(default)]
     pub phone: String,
+    #[serde(default = "default_duration_months")]
+    pub duration_months: i32,
 }
 
 fn default_provider() -> String {
     "sebpay".to_string()
+}
+
+fn default_duration_months() -> i32 {
+    1
 }
 
 pub async fn start_checkout(
@@ -328,9 +391,10 @@ pub async fn start_checkout(
                 AppError::bad_request("Opérateur Mobile Money invalide pour ce pays.")
             })?;
 
+        let dur = resolve_billing_duration(req.duration_months)?;
         let normalized_phone =
             normalize_sebpay_phone(country_def.code, country_def.prefix, op_def.0, &req.phone)?;
-        let amount = round_up_to_5(plan.price_xaf);
+        let amount = compute_duration_amount_xaf(plan.price_xaf, dur);
         if amount <= 0 {
             return Err(AppError::bad_request("Montant du plan invalide."));
         }
@@ -340,8 +404,8 @@ pub async fn start_checkout(
         let external_ref = format!("SELA-{sub_id}");
         sqlx::query(
             r#"
-            INSERT INTO subscriptions (id, user_id, plan_id, provider, currency, amount_minor, external_ref, status)
-            VALUES ($1, $2, $3, 'sebpay', $4, $5, $6, 'pending')
+            INSERT INTO subscriptions (id, user_id, plan_id, provider, currency, amount_minor, external_ref, duration_months, duration_days, status)
+            VALUES ($1, $2, $3, 'sebpay', $4, $5, $6, $7, $8, 'pending')
             "#,
         )
         .bind(sub_id)
@@ -350,6 +414,8 @@ pub async fn start_checkout(
         .bind(currency)
         .bind(amount)
         .bind(&external_ref)
+        .bind(dur.months)
+        .bind(dur.days)
         .execute(&state.pool)
         .await?;
 
@@ -455,6 +521,8 @@ pub async fn start_checkout(
             "provider": "sebpay",
             "currency": currency,
             "amount_minor": amount,
+            "duration_months": dur.months,
+            "duration_days": dur.days,
             "status": "pending",
             "message": "Demande envoyée. Valide le paiement Mobile Money sur ton téléphone."
         })));
@@ -508,6 +576,8 @@ struct SubscriptionRow {
     currency: String,
     amount_minor: i32,
     external_ref: Option<String>,
+    duration_months: i32,
+    duration_days: i32,
     status: String,
 }
 
@@ -542,16 +612,21 @@ async fn fulfil_sebpay_subscription(
     .execute(&state.pool)
     .await?;
 
-    let expires_at = Utc::now() + Duration::days(30);
     sqlx::query(
         r#"
         UPDATE users
-        SET plan_id = $1, plan_expires_at = $2, updated_at = NOW()
+        SET plan_id = $1,
+            plan_expires_at = CASE
+                WHEN plan_id = $1 AND plan_expires_at IS NOT NULL AND plan_expires_at > NOW()
+                THEN plan_expires_at + ($2::int * INTERVAL '1 day')
+                ELSE NOW() + ($2::int * INTERVAL '1 day')
+            END,
+            updated_at = NOW()
         WHERE id = $3
         "#,
     )
     .bind(&sub.plan_id)
-    .bind(expires_at)
+    .bind(sub.duration_days.max(1))
     .bind(sub.user_id)
     .execute(&state.pool)
     .await?;
@@ -642,7 +717,7 @@ async fn refresh_sebpay_subscription(
 
     let updated: SubscriptionRow = sqlx::query_as(
         r#"
-        SELECT id, user_id, plan_id, provider, currency, amount_minor, external_ref, status
+        SELECT id, user_id, plan_id, provider, currency, amount_minor, external_ref, duration_months, duration_days, status
         FROM subscriptions
         WHERE id = $1
         "#,
@@ -661,6 +736,8 @@ pub struct SubscriptionStatusResponse {
     pub provider: String,
     pub currency: String,
     pub amount_minor: i32,
+    pub duration_months: i32,
+    pub duration_days: i32,
     pub status: String,
     pub user: UserPublic,
     pub quota: QuotaInfo,
@@ -673,7 +750,7 @@ pub async fn get_subscription_status(
 ) -> Result<Json<SubscriptionStatusResponse>, AppError> {
     let sub: SubscriptionRow = sqlx::query_as(
         r#"
-        SELECT id, user_id, plan_id, provider, currency, amount_minor, external_ref, status
+        SELECT id, user_id, plan_id, provider, currency, amount_minor, external_ref, duration_months, duration_days, status
         FROM subscriptions
         WHERE id = $1 AND user_id = $2
         "#,
@@ -694,6 +771,8 @@ pub async fn get_subscription_status(
         provider: refreshed.provider,
         currency: refreshed.currency,
         amount_minor: refreshed.amount_minor,
+        duration_months: refreshed.duration_months,
+        duration_days: refreshed.duration_days,
         status: refreshed.status,
         user,
         quota,
@@ -738,7 +817,7 @@ pub async fn webhook_sebpay(
 
     let sub: Option<SubscriptionRow> = sqlx::query_as(
         r#"
-        SELECT id, user_id, plan_id, provider, currency, amount_minor, external_ref, status
+        SELECT id, user_id, plan_id, provider, currency, amount_minor, external_ref, duration_months, duration_days, status
         FROM subscriptions
         WHERE provider = 'sebpay' AND external_ref = $1
         "#,

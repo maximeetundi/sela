@@ -741,6 +741,18 @@ const FR = {
   "billing.failEdit": "Modifier le numéro",
   "billing.nameRequiredHint": "Votre nom complet est requis pour la facturation.",
   "billing.notConfigured": "Le paiement Mobile Money n'est pas encore activé sur le serveur.",
+  "billing.durationLabel": "Durée de l'abonnement",
+  "billing.dur1m": "1 mois",
+  "billing.dur3m": "3 mois",
+  "billing.dur6m": "6 mois",
+  "billing.dur1y": "1 an",
+  "billing.dur2y": "2 ans",
+  "billing.perMonth": "{amount}/mois",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "Montant à débiter ({duration})",
+  "billing.okDescDur": "Votre abonnement {plan} est actif pour {duration}. Vos nouveaux quotas IA sont prêts.",
+  "billing.renewExtend": "Prolonger l'abonnement",
 } as const;
 
 export type TranslationKey = keyof typeof FR;
@@ -1359,6 +1371,18 @@ const EN: Dict = {
   "billing.failEdit": "Edit number",
   "billing.nameRequiredHint": "Your full name is required for billing.",
   "billing.notConfigured": "Mobile Money payments are not yet enabled on the server.",
+  "billing.durationLabel": "Subscription duration",
+  "billing.dur1m": "1 month",
+  "billing.dur3m": "3 months",
+  "billing.dur6m": "6 months",
+  "billing.dur1y": "1 year",
+  "billing.dur2y": "2 years",
+  "billing.perMonth": "{amount}/mo",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "Amount charged ({duration})",
+  "billing.okDescDur": "Your {plan} subscription is active for {duration}. Your new AI quotas are ready.",
+  "billing.renewExtend": "Extend subscription",
 };
 
 const ES: Dict = {
@@ -1919,6 +1943,18 @@ const ES: Dict = {
   "billing.failEdit": "Editar número",
   "billing.nameRequiredHint": "Tu nombre completo es obligatorio para la facturación.",
   "billing.notConfigured": "El pago por Mobile Money aún no está activado en el servidor.",
+  "billing.durationLabel": "Duración de la suscripción",
+  "billing.dur1m": "1 mes",
+  "billing.dur3m": "3 meses",
+  "billing.dur6m": "6 meses",
+  "billing.dur1y": "1 año",
+  "billing.dur2y": "2 años",
+  "billing.perMonth": "{amount}/mes",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "Importe a cobrar ({duration})",
+  "billing.okDescDur": "Tu suscripción {plan} está activa durante {duration}. Tus nuevas cuotas de IA están listas.",
+  "billing.renewExtend": "Ampliar suscripción",
 };
 
 const PT: Dict = {
@@ -2469,6 +2505,18 @@ const PT: Dict = {
   "billing.failEdit": "Editar número",
   "billing.nameRequiredHint": "Seu nome completo é obrigatório para cobrança.",
   "billing.notConfigured": "O pagamento Mobile Money ainda não está ativado no servidor.",
+  "billing.durationLabel": "Duração da assinatura",
+  "billing.dur1m": "1 mês",
+  "billing.dur3m": "3 meses",
+  "billing.dur6m": "6 meses",
+  "billing.dur1y": "1 ano",
+  "billing.dur2y": "2 anos",
+  "billing.perMonth": "{amount}/mês",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "Valor a cobrar ({duration})",
+  "billing.okDescDur": "Sua assinatura {plan} está ativa por {duration}. Suas novas cotas de IA estão prontas.",
+  "billing.renewExtend": "Estender assinatura",
 };
 
 const DE: Dict = {
@@ -3021,6 +3069,18 @@ const DE: Dict = {
   "billing.failEdit": "Nummer bearbeiten",
   "billing.nameRequiredHint": "Dein vollständiger Name ist für die Abrechnung erforderlich.",
   "billing.notConfigured": "Mobile-Money-Zahlungen sind auf dem Server noch nicht aktiviert.",
+  "billing.durationLabel": "Laufzeit des Abonnements",
+  "billing.dur1m": "1 Monat",
+  "billing.dur3m": "3 Monate",
+  "billing.dur6m": "6 Monate",
+  "billing.dur1y": "1 Jahr",
+  "billing.dur2y": "2 Jahre",
+  "billing.perMonth": "{amount}/Monat",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "Zu zahlender Betrag ({duration})",
+  "billing.okDescDur": "Dein {plan}-Abo ist für {duration} aktiv. Deine neuen KI-Kontingente sind bereit.",
+  "billing.renewExtend": "Abo verlängern",
 };
 
 const AR: Dict = {
@@ -3573,6 +3633,18 @@ const AR: Dict = {
   "billing.failEdit": "تعديل الرقم",
   "billing.nameRequiredHint": "اسمك الكامل مطلوب للفوترة.",
   "billing.notConfigured": "الدفع عبر Mobile Money غير مفعّل بعد على الخادم.",
+  "billing.durationLabel": "مدة الاشتراك",
+  "billing.dur1m": "شهر واحد",
+  "billing.dur3m": "3 أشهر",
+  "billing.dur6m": "6 أشهر",
+  "billing.dur1y": "سنة واحدة",
+  "billing.dur2y": "سنتان",
+  "billing.perMonth": "{amount}/شهر",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "المبلغ المستحق ({duration})",
+  "billing.okDescDur": "اشتراكك في {plan} نشط لمدة {duration}. حصتك الجديدة جاهزة.",
+  "billing.renewExtend": "تمديد الاشتراك",
 };
 
 
@@ -3997,6 +4069,18 @@ const IT: Dict = {
   "billing.failEdit": "Modifica numero",
   "billing.nameRequiredHint": "Il tuo nome completo è obbligatorio per la fatturazione.",
   "billing.notConfigured": "I pagamenti Mobile Money non sono ancora attivi sul server.",
+  "billing.durationLabel": "Durata dell'abbonamento",
+  "billing.dur1m": "1 mese",
+  "billing.dur3m": "3 mesi",
+  "billing.dur6m": "6 mesi",
+  "billing.dur1y": "1 anno",
+  "billing.dur2y": "2 anni",
+  "billing.perMonth": "{amount}/mese",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "Importo da addebitare ({duration})",
+  "billing.okDescDur": "Il tuo abbonamento {plan} è attivo per {duration}. Le tue nuove quote IA sono pronte.",
+  "billing.renewExtend": "Prolunga abbonamento",
 };
 
 const RU: Dict = {
@@ -4420,6 +4504,18 @@ const RU: Dict = {
   "billing.failEdit": "Изменить номер",
   "billing.nameRequiredHint": "Полное имя обязательно для оплаты.",
   "billing.notConfigured": "Оплата Mobile Money пока не включена на сервере.",
+  "billing.durationLabel": "Срок подписки",
+  "billing.dur1m": "1 месяц",
+  "billing.dur3m": "3 месяца",
+  "billing.dur6m": "6 месяцев",
+  "billing.dur1y": "1 год",
+  "billing.dur2y": "2 года",
+  "billing.perMonth": "{amount}/мес",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "Сумма к списанию ({duration})",
+  "billing.okDescDur": "Ваша подписка {plan} активна на {duration}. Новые лимиты ИИ готовы.",
+  "billing.renewExtend": "Продлить подписку",
 };
 
 const ZH: Dict = {
@@ -4843,6 +4939,18 @@ const ZH: Dict = {
   "billing.failEdit": "修改号码",
   "billing.nameRequiredHint": "账单需要填写您的全名。",
   "billing.notConfigured": "服务器尚未启用 Mobile Money 支付。",
+  "billing.durationLabel": "订阅时长",
+  "billing.dur1m": "1 个月",
+  "billing.dur3m": "3 个月",
+  "billing.dur6m": "6 个月",
+  "billing.dur1y": "1 年",
+  "billing.dur2y": "2 年",
+  "billing.perMonth": "{amount}/月",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "应付金额（{duration}）",
+  "billing.okDescDur": "您的 {plan} 订阅已激活 {duration}，新的 AI 配额已生效。",
+  "billing.renewExtend": "延长订阅",
 };
 
 const SW: Dict = {
@@ -5266,6 +5374,18 @@ const SW: Dict = {
   "billing.failEdit": "Hariri nambari",
   "billing.nameRequiredHint": "Jina lako kamili linahitajika kwa bili.",
   "billing.notConfigured": "Malipo ya Mobile Money bado hayajawashwa kwenye seva.",
+  "billing.durationLabel": "Muda wa usajili",
+  "billing.dur1m": "Mwezi 1",
+  "billing.dur3m": "Miezi 3",
+  "billing.dur6m": "Miezi 6",
+  "billing.dur1y": "Mwaka 1",
+  "billing.dur2y": "Miaka 2",
+  "billing.perMonth": "{amount}/mwezi",
+  "billing.savePct": "-{pct}%",
+  "billing.sumItemDur": "{plan} — {duration}",
+  "billing.amountDueDur": "Kiasi cha kulipa ({duration})",
+  "billing.okDescDur": "Usajili wako wa {plan} uko hai kwa {duration}. Kiasi chako kipya cha AI kiko tayari.",
+  "billing.renewExtend": "Ongeza muda wa usajili",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {
