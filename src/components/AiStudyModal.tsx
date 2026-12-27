@@ -41,14 +41,14 @@ import {
   AiProject,
   AiStoredMessage,
   AiStudyMode,
-  getActiveAiProfile,
-  getProviderMeta,
+  getTierMeta,
   parseConversationRecord,
   parseProjectRecord,
   serializeConversation,
   serializeProject,
 } from "../lib/ai";
 import { api } from "../lib/api";
+import { cloudApi, CloudApiError, CloudQuota, CloudSession } from "../lib/cloud";
 import { parseBibleReferences } from "../lib/bibleRefs";
 import { useI18n } from "../lib/i18n";
 
@@ -78,6 +78,10 @@ export interface AiStudyTarget {
 interface AiStudyModalProps {
   target: AiStudyTarget | null;
   aiConfig: AiConfig;
+  cloudSession?: CloudSession | null;
+  cloudQuota?: CloudQuota | null;
+  onOpenAuth?: () => void;
+  onQuotaUpdated?: (quota: CloudQuota) => void;
   displayMode?: AiDisplayMode;
   activeProjectId?: string | null;
   onChangeActiveProject?: (projectId: string | null) => void;
@@ -428,6 +432,10 @@ function renderRichMarkdown(
 export const AiStudyModal: React.FC<AiStudyModalProps> = ({
   target,
   aiConfig,
+  cloudSession = null,
+  cloudQuota = null,
+  onOpenAuth,
+  onQuotaUpdated,
   displayMode = "modal",
   activeProjectId = null,
   onChangeActiveProject,
@@ -614,8 +622,10 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
 
   if (!target || !activePassage) return null;
 
-  const meta = getProviderMeta(aiConfig.activeProvider);
-  const profile = getActiveAiProfile(aiConfig);
+  const tierMeta = getTierMeta(aiConfig.tier);
+  const tokensRemainingLabel = cloudQuota
+    ? `${Math.round(cloudQuota.monthly_tokens_remaining / 1000)}k tok.`
+    : null;
   const canSwitchScope =
     activePassage.verses.length > 0 && Boolean(activePassage.chapterFullText);
   const isChapterScope = scope === "chapter" || activePassage.verses.length === 0;
@@ -860,12 +870,14 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
           instructionParts.push(`Consignes du projet : ${effectiveProject.instructions.trim()}`);
         }
       }
-      const res = await api.aiStudy({
-        provider: aiConfig.activeProvider,
-        base_url: profile.baseUrl,
-        api_key: profile.apiKey,
-        model: profile.model,
-        temperature: profile.temperature,
+      if (!cloudSession) {
+        setLoading(false);
+        setError("Connecte-toi avec ton compte Sela gratuit (e-mail + PIN + OTP) pour utiliser l'assistant IA.");
+        onOpenAuth?.();
+        return;
+      }
+      const res = await cloudApi.aiStudy({
+        tier: aiConfig.tier,
         mode: selectedMode,
         reference: apiReference,
         version_name: activePassage.versionName,
@@ -876,13 +888,16 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
         custom_instructions: instructionParts.join("\n\n"),
         history: historyPayload,
       });
+      if (res.quota) {
+        onQuotaUpdated?.(res.quota);
+      }
 
       const assistantMsg: AiStoredMessage = {
         id: makeId("a"),
         role: "assistant",
         content: res.content,
         createdAt: new Date().toISOString(),
-        provider: res.provider,
+        provider: res.provider_label,
         model: res.model,
         mode: selectedMode,
       };
@@ -896,6 +911,9 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
         effectiveProjectId,
       );
     } catch (e) {
+      if (e instanceof CloudApiError && e.quota) {
+        onQuotaUpdated?.(e.quota);
+      }
       setError(e instanceof Error ? e.message : "Erreur lors de l'appel à l'IA.");
       setLastFailedSend({
         prompt: cleanPrompt,
@@ -1626,12 +1644,12 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                 )}
               </button>
 
-              {/* Pilule modèle (ouvre paramètres) */}
+              {/* Pilule modèle serveur + quota (ouvre paramètres) */}
               <button
                 type="button"
-                onClick={onOpenSettings}
+                onClick={cloudSession ? onOpenSettings : (onOpenAuth ?? onOpenSettings)}
                 className="flex h-9 min-w-0 items-center gap-2 rounded-xl px-2.5 text-left transition-colors hover:bg-white/10"
-                title="Changer de modèle ou de fournisseur IA"
+                title={cloudSession ? "Changer de modèle ou voir ton quota IA" : "Se connecter pour utiliser l'IA"}
               >
                 <span
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
@@ -1640,14 +1658,19 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   <Sparkles className="h-3.5 w-3.5" />
                 </span>
                 <span className="truncate text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                  {meta.label}
+                  {cloudSession ? `Sela IA • ${tierMeta.label}` : "Connexion IA"}
                 </span>
-                <span
-                  className="hidden truncate text-xs sm:inline"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  {profile.model || "Configurer"}
-                </span>
+                {tokensRemainingLabel && (
+                  <span
+                    className="hidden shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold sm:inline"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    {tokensRemainingLabel}
+                  </span>
+                )}
                 <Settings
                   className="h-3.5 w-3.5 shrink-0 opacity-60"
                   style={{ color: "var(--text-secondary)" }}
@@ -2128,7 +2151,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                     }}
                   >
                     <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: "var(--blue)" }} />
-                    <span>{t("ai.thinking", { provider: meta.label })}</span>
+                    <span>{t("ai.thinking", { provider: tierMeta.label })}</span>
                   </div>
                 </div>
               )}
@@ -2148,7 +2171,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={onOpenSettings}
+                      onClick={cloudSession ? onOpenSettings : (onOpenAuth ?? onOpenSettings)}
                       className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold"
                       style={{
                         backgroundColor: "var(--inverse-bg)",
@@ -2156,7 +2179,7 @@ export const AiStudyModal: React.FC<AiStudyModalProps> = ({
                       }}
                     >
                       <Settings className="h-3 w-3" />
-                      Configurer l&apos;IA
+                      {cloudSession ? "Quota & offres" : "Se connecter"}
                     </button>
                     {lastFailedSend && (
                       <button

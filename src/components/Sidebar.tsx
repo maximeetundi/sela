@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsDown,
+  Cloud,
   Columns2,
   Globe,
   HardDriveDownload,
@@ -15,9 +16,11 @@ import {
   Sparkles,
   Sun,
   Target,
+  UserCheck,
   X,
 } from "lucide-react";
 import { ReaderSettings, RecentChapter } from "../lib/types";
+import { CloudSession } from "../lib/cloud";
 import { useI18n } from "../lib/i18n";
 
 interface SidebarProps {
@@ -41,6 +44,8 @@ interface SidebarProps {
   onOpenOffline: () => void;
   onOpenAiStudy: () => void;
   onOpenAiSettings: () => void;
+  cloudSession?: CloudSession | null;
+  onOpenAuth?: () => void;
   activeSection?: "bible" | "ai";
   onOpenVersions: () => void;
   onOpenLanguageModal: () => void;
@@ -79,6 +84,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenOffline,
   onOpenAiStudy,
   onOpenAiSettings,
+  cloudSession = null,
+  onOpenAuth,
   activeSection = "bible",
   onOpenVersions,
   onOpenLanguageModal,
@@ -370,8 +377,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        {/* Sélecteur langue de l'interface + version en bas */}
+        {/* Compte & synchro + langue de l'interface + version en bas */}
         <div className="space-y-1 p-2 pt-1">
+          <button
+            type="button"
+            onClick={() => (cloudSession ? onOpenAiSettings() : (onOpenAuth ?? onOpenAiSettings)())}
+            className={`flex h-9 w-full items-center rounded-xl transition-colors hover:bg-white/10 ${
+              collapsed ? "justify-center px-1" : "justify-between px-3 text-[12px] font-medium"
+            }`}
+            style={{ color: cloudSession ? "var(--green)" : "var(--text-nav)" }}
+            title={
+              cloudSession
+                ? `Connecté : ${cloudSession.user.email}`
+                : "Se connecter (e-mail + PIN + OTP)"
+            }
+          >
+            {collapsed ? (
+              cloudSession ? (
+                <UserCheck className="h-[15px] w-[15px]" />
+              ) : (
+                <Cloud className="h-[15px] w-[15px]" />
+              )
+            ) : (
+              <span className="flex min-w-0 items-center gap-2.5">
+                {cloudSession ? (
+                  <UserCheck className="h-[15px] w-[15px] shrink-0" />
+                ) : (
+                  <Cloud className="h-[15px] w-[15px] shrink-0" />
+                )}
+                <span className="truncate font-semibold">
+                  {cloudSession ? (cloudSession.user.display_name || "Mon compte") : "Connexion IA"}
+                </span>
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={onOpenLanguageModal}
@@ -787,9 +826,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Pied de tiroir */}
             <div
-              className="shrink-0 border-t p-3"
+              className="shrink-0 space-y-2 border-t p-3"
               style={{ borderColor: "var(--border-subtle)" }}
             >
+              <button
+                type="button"
+                onClick={() =>
+                  run(() => (cloudSession ? onOpenAiSettings() : (onOpenAuth ?? onOpenAiSettings)()))
+                }
+                className="flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-[12px] font-semibold transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: cloudSession ? "var(--green-soft)" : "var(--blue-soft)",
+                  color: cloudSession ? "var(--green)" : "var(--blue)",
+                }}
+              >
+                {cloudSession ? (
+                  <UserCheck className="h-4 w-4 shrink-0" />
+                ) : (
+                  <Cloud className="h-4 w-4 shrink-0" />
+                )}
+                <span className="truncate">
+                  {cloudSession
+                    ? `${cloudSession.user.display_name || cloudSession.user.email} • Synchro`
+                    : "Se connecter (IA & synchro)"}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => run(onOpenVersions)}

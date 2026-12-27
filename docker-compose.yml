@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sela-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sela
+      POSTGRES_USER: sela
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sela_dev_password}
+    ports:
+      - "127.0.0.1:${SELA_PG_PORT:-15433}:5432"
+    volumes:
+      - sela_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sela -d sela"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: sela-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SELA_SMTP_PORT:-11025}:1025" # SMTP
+      - "127.0.0.1:${SELA_MAILPIT_UI_PORT:-18025}:8025" # Interface Web pour voir les OTP en dev
+
+  sela-server:
+    build:
+      context: .
+      dockerfile: sela-server/Dockerfile
+    container_name: sela-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    env_file:
+      - path: sela-server/.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://sela:${POSTGRES_PASSWORD:-sela_dev_password}@postgres:5432/sela
+      SERVER_PORT: 8080
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_TLS: ${SMTP_TLS:-none}
+    ports:
+      - "127.0.0.1:${SELA_SERVER_PORT:-18421}:8080"
+
+volumes:
+  sela_pgdata:

@@ -392,6 +392,9 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
             content: guardrail_refusal_message(&req.language),
             model: "sela-guard".to_string(),
             provider,
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_tokens: 0,
         });
     }
 
@@ -415,7 +418,11 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
     let (system_prompt, turns) = build_chat_messages(req);
     let client = build_http_client(120)?;
 
-    let content = match provider.as_str() {
+    let est_prompt_tokens = estimate_prompt_tokens(&system_prompt, &turns);
+
+    let (content, mut prompt_tokens, mut completion_tokens, mut total_tokens) = match provider
+        .as_str()
+    {
         "ollama" => {
             let url = format!("{}/api/chat", base_url);
             let mut messages = vec![json!({ "role": "system", "content": system_prompt })];
@@ -442,11 +449,18 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
             }
             let v: Value = serde_json::from_str(&text)
                 .map_err(|_| anyhow!("Réponse JSON Ollama invalide."))?;
-            v.pointer("/message/content")
+            let c = v
+                .pointer("/message/content")
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
                 .trim()
-                .to_string()
+                .to_string();
+            let pt = v
+                .get("prompt_eval_count")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            let ct = v.get("eval_count").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
+            (c, pt, ct, pt.saturating_add(ct))
         }
         "gemini" => {
             let url = format!(
@@ -494,7 +508,19 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
                     }
                 }
             }
-            out.trim().to_string()
+            let pt = v
+                .pointer("/usageMetadata/promptTokenCount")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            let ct = v
+                .pointer("/usageMetadata/candidatesTokenCount")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            let tt = v
+                .pointer("/usageMetadata/totalTokenCount")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            (out.trim().to_string(), pt, ct, tt)
         }
         "anthropic" => {
             let url = format!("{}/messages", base_url);
@@ -535,7 +561,15 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
                     }
                 }
             }
-            out.trim().to_string()
+            let pt = v
+                .pointer("/usage/input_tokens")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            let ct = v
+                .pointer("/usage/output_tokens")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            (out.trim().to_string(), pt, ct, pt.saturating_add(ct))
         }
         _ => {
             // Protocole compatible OpenAI : openai, lmstudio, mistral, groq, openrouter, custom
@@ -555,7 +589,7 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
             }
             if provider == "openrouter" {
                 request = request
-                    .header("HTTP-Referer", "http://127.0.0.1:3421")
+                    .header("HTTP-Referer", "https://sela-bible.app")
                     .header("X-Title", "Sela Bible");
             }
             let resp = request.send().await.map_err(|e| {
@@ -573,11 +607,25 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
             }
             let v: Value = serde_json::from_str(&text)
                 .map_err(|_| anyhow!("Réponse JSON invalide du fournisseur IA."))?;
-            v.pointer("/choices/0/message/content")
+            let c = v
+                .pointer("/choices/0/message/content")
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
                 .trim()
-                .to_string()
+                .to_string();
+            let pt = v
+                .pointer("/usage/prompt_tokens")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            let ct = v
+                .pointer("/usage/completion_tokens")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            let tt = v
+                .pointer("/usage/total_tokens")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as u32;
+            (c, pt, ct, tt)
         }
     };
 
@@ -585,11 +633,37 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
         return Err(anyhow!("Le modèle a renvoyé une réponse vide."));
     }
 
+    if total_tokens == 0 {
+        if prompt_tokens == 0 {
+            prompt_tokens = est_prompt_tokens;
+        }
+        if completion_tokens == 0 {
+            completion_tokens = estimate_tokens_from_text(&content);
+        }
+        total_tokens = prompt_tokens.saturating_add(completion_tokens);
+    }
+
     Ok(AiStudyResponse {
         content,
         model: model.to_string(),
         provider,
+        prompt_tokens,
+        completion_tokens,
+        total_tokens,
     })
+}
+
+fn estimate_tokens_from_text(text: &str) -> u32 {
+    let chars = text.chars().count();
+    ((chars / 4).max(1)) as u32
+}
+
+fn estimate_prompt_tokens(system_prompt: &str, turns: &[AiChatMessage]) -> u32 {
+    let mut total_chars = system_prompt.chars().count();
+    for t in turns {
+        total_chars += t.content.chars().count() + 12;
+    }
+    ((total_chars / 4).max(1)) as u32
 }
 
 pub async fn list_provider_models(provider: &str, base_url: &str, api_key: &str) -> Result<Vec<String>> {

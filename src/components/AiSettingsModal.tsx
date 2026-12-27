@@ -1,116 +1,147 @@
 import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cloud,
-  Cpu,
-  Eye,
-  EyeOff,
+  Crown,
   Loader2,
-  RotateCcw,
+  LogIn,
+  LogOut,
+  RefreshCw,
   Save,
+  Server,
+  ShieldCheck,
   Sparkles,
-  Wifi,
   X,
-  XCircle,
 } from "lucide-react";
-import { api } from "../lib/api";
 import {
-  AI_PROVIDERS,
   AI_RESPONSE_LANGUAGES,
+  AI_TIERS,
   AiConfig,
-  AiProviderId,
-  AiProviderProfile,
-  getProviderMeta,
+  AiTierId,
 } from "../lib/ai";
-import { useI18n } from "../lib/i18n";
+import {
+  BillingPlan,
+  cloudApi,
+  CloudQuota,
+  CloudSession,
+  getCloudServerUrl,
+  getLastSyncAt,
+  ServerAiModelTier,
+  setCloudServerUrl,
+} from "../lib/cloud";
 
 interface AiSettingsModalProps {
   open: boolean;
   config: AiConfig;
+  cloudSession: CloudSession | null;
+  cloudQuota: CloudQuota | null;
+  syncing: boolean;
+  onSyncNow: () => void;
+  onOpenAuth: () => void;
+  onLogout: () => void;
   onSaveConfig: (next: AiConfig) => void;
   onClose: () => void;
+}
+
+function formatNumber(n: number): string {
+  return new Intl.NumberFormat("fr-FR").format(Math.max(0, Math.round(n)));
 }
 
 export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   open,
   config,
+  cloudSession,
+  cloudQuota,
+  syncing,
+  onSyncNow,
+  onOpenAuth,
+  onLogout,
   onSaveConfig,
   onClose,
 }) => {
-  const { t } = useI18n();
   const [draft, setDraft] = useState<AiConfig>(config);
-  const [showKey, setShowKey] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{
-    ok: boolean;
-    message: string;
-    models: string[];
-  } | null>(null);
+  const [models, setModels] = useState<ServerAiModelTier[]>([]);
+  const [plans, setPlans] = useState<BillingPlan[]>([]);
+  const [showPlans, setShowPlans] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [serverUrl, setServerUrl] = useState(getCloudServerUrl());
+  const [serverMsg, setServerMsg] = useState<string | null>(null);
+  const [checkingServer, setCheckingServer] = useState(false);
+  const [checkoutMsg, setCheckoutMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setDraft(JSON.parse(JSON.stringify(config)) as AiConfig);
-    setShowKey(false);
-    setTestResult(null);
-  }, [open, config]);
+    setDraft({ ...config });
+    setServerUrl(getCloudServerUrl());
+    setServerMsg(null);
+    setCheckoutMsg(null);
 
-  useEffect(() => {
-    if (!open) return;
+    cloudApi
+      .getAiModels()
+      .then((list) => setModels(list))
+      .catch(() => setModels([]));
+
+    cloudApi
+      .getPlans()
+      .then((list) => setPlans(list))
+      .catch(() => setPlans([]));
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, config, cloudSession, onClose]);
 
   if (!open) return null;
 
-  const meta = getProviderMeta(draft.activeProvider);
-  const profile = draft.profiles[draft.activeProvider];
-  const localProviders = AI_PROVIDERS.filter((p) => p.kind === "local");
-  const cloudProviders = AI_PROVIDERS.filter((p) => p.kind === "cloud");
+  const displayTiers =
+    models.length > 0
+      ? models
+      : AI_TIERS.map((t) => ({
+          id: t.id,
+          label: t.label,
+          description: t.description,
+          configured: true,
+          allowed_on_plan: t.id !== "deep" || cloudQuota?.plan_id === "pro",
+          requires_upgrade: t.id === "deep" && cloudQuota?.plan_id !== "pro",
+        }));
 
-  const updateProfile = (patch: Partial<AiProviderProfile>) => {
-    setDraft((prev) => ({
-      ...prev,
-      profiles: {
-        ...prev.profiles,
-        [prev.activeProvider]: {
-          ...prev.profiles[prev.activeProvider],
-          ...patch,
-        },
-      },
-    }));
-  };
+  const usedTokens = cloudQuota?.monthly_tokens_used ?? 0;
+  const limitTokens = cloudQuota?.monthly_tokens_limit ?? 150000;
+  const pct = Math.min(100, Math.round((usedTokens / Math.max(1, limitTokens)) * 100));
+  const lastSync = getLastSyncAt();
 
-  const selectProvider = (id: AiProviderId) => {
-    setDraft((prev) => ({ ...prev, activeProvider: id }));
-    setTestResult(null);
-    setShowKey(false);
-  };
-
-  const handleTest = async () => {
-    setTesting(true);
-    setTestResult(null);
+  const handleCheckServer = async () => {
+    setCheckingServer(true);
+    setServerMsg(null);
     try {
-      const res = await api.aiTestConnection({
-        provider: draft.activeProvider,
-        base_url: profile.baseUrl,
-        api_key: profile.apiKey,
-        model: profile.model,
-      });
-      setTestResult(res);
-      if (res.models.length > 0 && !profile.model.trim()) {
-        updateProfile({ model: res.models[0] });
-      }
+      const clean = setCloudServerUrl(serverUrl);
+      setServerUrl(clean);
+      const h = await cloudApi.health();
+      setServerMsg(h.ok ? `Serveur Sela connecté (${clean})` : "Réponse inattendue du serveur.");
+      const list = await cloudApi.getAiModels().catch(() => []);
+      setModels(list);
     } catch (e) {
-      setTestResult({
-        ok: false,
-        message: e instanceof Error ? e.message : "Échec du test de connexion.",
-        models: [],
-      });
+      setServerMsg(e instanceof Error ? e.message : "Serveur injoignable.");
     } finally {
-      setTesting(false);
+      setCheckingServer(false);
+    }
+  };
+
+  const handleCheckout = async (planId: string, provider: "stripe" | "cinetpay") => {
+    setCheckoutMsg(null);
+    if (!cloudSession) {
+      onOpenAuth();
+      return;
+    }
+    try {
+      await cloudApi.startCheckout(planId, provider, provider === "stripe" ? "EUR" : "XAF");
+      setCheckoutMsg("Souscription initialisée.");
+    } catch (e) {
+      setCheckoutMsg(e instanceof Error ? e.message : "Paiement indisponible pour le moment.");
     }
   };
 
@@ -120,45 +151,39 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
     onClose();
   };
 
-  const modelChips = Array.from(
-    new Set([...(testResult?.models ?? []), ...meta.suggestedModels]),
-  ).slice(0, 14);
-
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Paramètres IA"
+      onClick={onClose}
     >
       <form
         onSubmit={handleSave}
-        className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl border sm:max-w-[740px] sm:rounded-3xl"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border shadow-2xl"
         style={{
           backgroundColor: "var(--bg-elevated)",
           borderColor: "var(--border-subtle)",
-          boxShadow: "var(--shadow-soft)",
         }}
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div
-          className="flex shrink-0 items-center justify-between gap-3 border-b px-5 py-4"
+          className="flex shrink-0 items-center justify-between border-b px-5 py-4"
           style={{ borderColor: "var(--border-subtle)" }}
         >
           <div className="flex items-center gap-2.5">
             <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+              className="flex h-9 w-9 items-center justify-center rounded-xl"
               style={{ backgroundColor: "var(--blue-soft)", color: "var(--blue)" }}
             >
-              <Sparkles className="h-4 w-4" />
+              <Sparkles className="h-4.5 w-4.5" />
             </span>
             <div>
-              <h2 className="text-base font-bold leading-tight">{t("aiSettings.title")}</h2>
+              <h2 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                Compte, IA &amp; Synchronisation
+              </h2>
               <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                {t("aiSettings.subtitle")}
+                Modèles IA gérés côté serveur • aucune clé API requise
               </p>
             </div>
           </div>
@@ -173,382 +198,440 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Contenu scrollable */}
-        <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
-          {/* Choix du fournisseur */}
-          <div className="space-y-3">
-            <div>
-              <div
-                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-muted)" }}
-              >
-                <Cpu className="h-3.5 w-3.5" />
-                <span>Modèles locaux (hors-ligne &amp; gratuits)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                {localProviders.map((p) => {
-                  const active = p.id === draft.activeProvider;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => selectProvider(p.id)}
-                      className="flex h-10 items-center justify-between gap-2 rounded-xl border px-3 text-xs font-bold transition-colors"
-                      style={{
-                        backgroundColor: active ? "var(--blue-soft)" : "var(--bg-canvas)",
-                        borderColor: active ? "var(--blue)" : "var(--border-subtle)",
-                        color: active ? "var(--text-primary)" : "var(--text-secondary)",
-                      }}
-                    >
-                      <span className="truncate">{p.label}</span>
-                      <span
-                        className="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase"
-                        style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
-                      >
-                        Local
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <div
-                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-muted)" }}
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                <span>Fournisseurs distants (API Cloud)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                {cloudProviders.map((p) => {
-                  const active = p.id === draft.activeProvider;
-                  const hasKey = Boolean(draft.profiles[p.id]?.apiKey?.trim());
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => selectProvider(p.id)}
-                      className="flex h-10 items-center justify-between gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors"
-                      style={{
-                        backgroundColor: active ? "var(--blue-soft)" : "var(--bg-canvas)",
-                        borderColor: active ? "var(--blue)" : "var(--border-subtle)",
-                        color: active ? "var(--text-primary)" : "var(--text-secondary)",
-                      }}
-                    >
-                      <span className="truncate">{p.label}</span>
-                      {hasKey && (
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: "var(--green)" }}
-                          title="Clé API enregistrée"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Configuration du profil actif */}
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          {/* Carte Compte & Quota de tokens */}
           <div
-            className="space-y-4 rounded-2xl border p-4"
+            className="rounded-2xl border p-4"
             style={{
-              backgroundColor: "var(--bg-canvas)",
+              backgroundColor: "var(--bg-secondary)",
               borderColor: "var(--border-subtle)",
             }}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-bold">{meta.label}</div>
-              <span
-                className="rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase"
-                style={{
-                  backgroundColor: meta.kind === "local" ? "var(--green-soft)" : "var(--blue-soft)",
-                  color: meta.kind === "local" ? "var(--green)" : "var(--blue)",
-                }}
-              >
-                {meta.kind === "local" ? "Exécution locale" : "API distante"}
-              </span>
-            </div>
-            <p className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-              {meta.hint}
-            </p>
-
-            {/* Modèle */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="ai-model-input"
-                className="block text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Modèle
-              </label>
-              <input
-                id="ai-model-input"
-                type="text"
-                value={profile.model}
-                onChange={(e) => updateProfile({ model: e.target.value })}
-                placeholder={meta.defaultModel || "Nom exact du modèle..."}
-                className="h-10 w-full rounded-xl border px-3 text-sm outline-none focus:border-white/40"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              />
-              {modelChips.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-0.5">
-                  {modelChips.map((m) => {
-                    const selected = profile.model === m;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => updateProfile({ model: m })}
-                        className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors"
+            {cloudSession ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: "var(--green)" }} />
+                      <span
+                        className="truncate text-sm font-bold"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {cloudSession.user.display_name || cloudSession.user.email}
+                      </span>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
                         style={{
-                          backgroundColor: selected ? "var(--inverse-bg)" : "var(--bg-elevated)",
-                          borderColor: selected ? "var(--inverse-bg)" : "var(--border-subtle)",
-                          color: selected ? "var(--inverse-fg)" : "var(--text-secondary)",
+                          backgroundColor:
+                            cloudQuota?.plan_id === "pro" ? "var(--accent-soft)" : "var(--blue-soft)",
+                          color: cloudQuota?.plan_id === "pro" ? "var(--accent)" : "var(--blue)",
                         }}
                       >
-                        {m}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* URL de base */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="ai-url-input"
-                  className="text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  URL de l&apos;API
-                </label>
-                {profile.baseUrl !== meta.defaultBaseUrl && (
+                        {cloudQuota?.plan_name || cloudSession.user.plan_name || "Gratuit"}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
+                      {cloudSession.user.email}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => updateProfile({ baseUrl: meta.defaultBaseUrl })}
-                    className="inline-flex items-center gap-1 text-[11px] hover:underline"
+                    onClick={onLogout}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold hover:bg-white/10"
+                    style={{
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Déconnexion
+                  </button>
+                </div>
+
+                {/* Barre quota tokens */}
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold" style={{ color: "var(--text-body)" }}>
+                      Quota IA ce mois-ci
+                    </span>
+                    <span className="font-bold" style={{ color: "var(--text-primary)" }}>
+                      {formatNumber(usedTokens)} / {formatNumber(limitTokens)} tokens
+                    </span>
+                  </div>
+                  <div
+                    className="h-2 w-full overflow-hidden rounded-full"
+                    style={{ backgroundColor: "var(--bg-canvas)" }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: pct >= 90 ? "var(--accent)" : "var(--blue)",
+                      }}
+                    />
+                  </div>
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    <RotateCcw className="h-3 w-3" />
-                    Réinitialiser
+                    <span>
+                      Requêtes aujourd&apos;hui : {cloudQuota?.daily_requests_used ?? 0} /{" "}
+                      {cloudQuota?.daily_requests_limit ?? 40}
+                    </span>
+                    <span>Restants : {formatNumber(cloudQuota?.monthly_tokens_remaining ?? limitTokens)}</span>
+                  </div>
+                </div>
+
+                {/* Actions Synchro & Offres */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={syncing}
+                    onClick={onSyncNow}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:bg-white/10 disabled:opacity-60"
+                    style={{
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {syncing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    Synchroniser maintenant
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPlans((s) => !s)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+                    style={{
+                      backgroundColor: "var(--accent-soft)",
+                      color: "var(--accent)",
+                    }}
+                  >
+                    <Crown className="h-3.5 w-3.5" />
+                    Voir les offres
+                  </button>
+                </div>
+                {lastSync && (
+                  <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    Dernière synchro cloud : {new Date(lastSync).toLocaleString("fr-FR")}
+                  </p>
                 )}
               </div>
-              <input
-                id="ai-url-input"
-                type="text"
-                value={profile.baseUrl}
-                onChange={(e) => updateProfile({ baseUrl: e.target.value })}
-                placeholder={meta.defaultBaseUrl}
-                className="h-10 w-full rounded-xl border px-3 font-mono text-xs outline-none focus:border-white/40"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              />
-            </div>
-
-            {/* Clé API */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="ai-key-input"
-                className="block text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Clé API {meta.requiresKey ? "(requise)" : "(optionnelle en local)"}
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  id="ai-key-input"
-                  type={showKey ? "text" : "password"}
-                  value={profile.apiKey}
-                  onChange={(e) => updateProfile({ apiKey: e.target.value })}
-                  placeholder={meta.requiresKey ? "Colle ta clé API ici..." : "Non requise en local"}
-                  autoComplete="off"
-                  className="h-10 flex-1 rounded-xl border px-3 font-mono text-xs outline-none focus:border-white/40"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                />
+            ) : (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                    <Cloud className="h-4 w-4" style={{ color: "var(--blue)" }} />
+                    Non connecté
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                    Connecte-toi (e-mail + PIN 5 chiffres + OTP) pour utiliser l&apos;IA biblique
+                    gratuite et synchroniser tes notes entre tes appareils.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setShowKey((s) => !s)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border hover:bg-white/10"
+                  onClick={onOpenAuth}
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold"
                   style={{
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-secondary)",
+                    backgroundColor: "var(--inverse-bg)",
+                    color: "var(--inverse-fg)",
                   }}
-                  aria-label={showKey ? "Masquer la clé" : "Afficher la clé"}
                 >
-                  {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  <LogIn className="h-4 w-4" />
+                  Se connecter
                 </button>
-              </div>
-              <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                Enregistrée uniquement sur ton ordinateur dans SQLite. Jamais partagée ni envoyée ailleurs que vers {meta.label}.
-              </p>
-            </div>
-
-            {/* Température */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Créativité (température)
-                </span>
-                <span className="font-bold tabular-nums">{profile.temperature.toFixed(1)}</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.1}
-                value={profile.temperature}
-                onChange={(e) => updateProfile({ temperature: Number(e.target.value) })}
-                className="audio-range w-full"
-                style={{
-                  background: `linear-gradient(to right, var(--blue) 0%, var(--blue) ${
-                    Math.min(100, profile.temperature * 100)
-                  }%, var(--border-subtle) ${
-                    Math.min(100, profile.temperature * 100)
-                  }%, var(--border-subtle) 100%)`,
-                }}
-                aria-label="Température du modèle"
-              />
-              <div className="flex justify-between text-[10px]" style={{ color: "var(--text-muted)" }}>
-                <span>Précis / factuel</span>
-                <span>Équilibré</span>
-                <span>Créatif / méditatif</span>
-              </div>
-            </div>
-
-            {/* Résultat test */}
-            {testResult && (
-              <div
-                className="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs"
-                style={{
-                  backgroundColor: testResult.ok ? "var(--green-soft)" : "var(--accent-soft)",
-                  borderColor: testResult.ok ? "var(--green)" : "var(--accent)",
-                  color: testResult.ok ? "var(--green)" : "var(--accent)",
-                }}
-              >
-                {testResult.ok ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                ) : (
-                  <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                )}
-                <span className="leading-relaxed">{testResult.message}</span>
               </div>
             )}
           </div>
 
-          {/* Préférences générales d'étude */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[180px_1fr]">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="ai-lang-select"
-                className="block text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-muted)" }}
-              >
-                Langue des réponses
-              </label>
-              <select
-                id="ai-lang-select"
-                value={draft.responseLanguage}
-                onChange={(e) => setDraft((prev) => ({ ...prev, responseLanguage: e.target.value }))}
-                className="h-10 w-full rounded-xl border px-3 text-sm outline-none"
-                style={{
-                  backgroundColor: "var(--bg-canvas)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                {AI_RESPONSE_LANGUAGES.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
+          {/* Offres / Paiement (Stripe + Mobile Money prêts côté serveur) */}
+          {showPlans && (
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                Plans disponibles
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {(plans.length > 0
+                  ? plans
+                  : [
+                      {
+                        id: "free",
+                        name: "Gratuit",
+                        description: "Lecture biblique hors-ligne + 150 000 tokens IA/mois.",
+                        monthly_tokens: 150000,
+                        daily_requests: 40,
+                        rpm_limit: 6,
+                        allowed_tiers: ["fast", "balanced"],
+                        price_eur_cents: 0,
+                        price_xaf: 0,
+                        is_active: true,
+                        sort_order: 0,
+                      },
+                      {
+                        id: "pro",
+                        name: "Sela Plus",
+                        description: "2 000 000 tokens/mois + modèle Approfondi.",
+                        monthly_tokens: 2000000,
+                        daily_requests: 500,
+                        rpm_limit: 30,
+                        allowed_tiers: ["fast", "balanced", "deep"],
+                        price_eur_cents: 499,
+                        price_xaf: 3000,
+                        is_active: true,
+                        sort_order: 1,
+                      },
+                    ]
+                ).map((plan) => (
+                  <div
+                    key={plan.id}
+                    className="flex flex-col justify-between rounded-2xl border p-3.5"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      borderColor:
+                        cloudQuota?.plan_id === plan.id ? "var(--green)" : "var(--border-subtle)",
+                    }}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                          {plan.name}
+                        </span>
+                        <span className="text-xs font-bold" style={{ color: "var(--blue)" }}>
+                          {plan.price_eur_cents === 0
+                            ? "0 €"
+                            : `${(plan.price_eur_cents / 100).toFixed(2)} € / ${formatNumber(plan.price_xaf)} FCFA`}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+                        {plan.description}
+                      </p>
+                      <p className="mt-2 text-[11px] font-semibold" style={{ color: "var(--text-muted)" }}>
+                        {formatNumber(plan.monthly_tokens)} tokens/mois • {plan.daily_requests} req/jour
+                      </p>
+                    </div>
+                    {plan.id !== "free" && cloudQuota?.plan_id !== plan.id && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCheckout(plan.id, "stripe")}
+                          className="h-8 flex-1 rounded-lg px-2.5 text-[11px] font-bold"
+                          style={{
+                            backgroundColor: "var(--inverse-bg)",
+                            color: "var(--inverse-fg)",
+                          }}
+                        >
+                          Carte (Stripe)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCheckout(plan.id, "cinetpay")}
+                          className="h-8 flex-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:bg-white/10"
+                          style={{
+                            borderColor: "var(--border-subtle)",
+                            color: "var(--text-primary)",
+                          }}
+                        >
+                          Mobile Money
+                        </button>
+                      </div>
+                    )}
+                    {cloudQuota?.plan_id === plan.id && (
+                      <div
+                        className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold"
+                        style={{ color: "var(--green)" }}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Plan actif
+                      </div>
+                    )}
+                  </div>
                 ))}
-              </select>
+              </div>
+              {checkoutMsg && (
+                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  {checkoutMsg}
+                </p>
+              )}
             </div>
+          )}
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="ai-instructions-input"
-                className="block text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-muted)" }}
-              >
-                Instructions personnalisées (optionnel)
-              </label>
-              <textarea
-                id="ai-instructions-input"
-                rows={2}
-                value={draft.customInstructions}
-                onChange={(e) =>
-                  setDraft((prev) => ({ ...prev, customInstructions: e.target.value }))
-                }
-                placeholder="Ex. Réponds de façon concise, mets en avant les mots grecs/hébreux et les applications pratiques..."
-                className="w-full resize-none rounded-xl border px-3 py-2 text-xs leading-relaxed outline-none focus:border-white/40"
-                style={{
-                  backgroundColor: "var(--bg-canvas)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              />
+          {/* Niveau de modèle géré côté serveur */}
+          <div className="space-y-2">
+            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+              Modèle IA (géré par le serveur Sela)
             </div>
+            <div className="space-y-2">
+              {displayTiers.map((tier) => {
+                const selected = draft.tier === tier.id;
+                const locked = tier.requires_upgrade;
+                return (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => setDraft((prev) => ({ ...prev, tier: tier.id as AiTierId }))}
+                    className="flex w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors disabled:opacity-60"
+                    style={{
+                      backgroundColor: selected ? "var(--blue-soft)" : "var(--bg-secondary)",
+                      borderColor: selected ? "var(--blue)" : "var(--border-subtle)",
+                    }}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                          {tier.label}
+                        </span>
+                        {locked && (
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                            style={{
+                              backgroundColor: "var(--accent-soft)",
+                              color: "var(--accent)",
+                            }}
+                          >
+                            Sela Plus
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+                        {tier.description}
+                      </p>
+                    </div>
+                    {selected && (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--blue)" }} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Langue de réponse */}
+          <label className="block space-y-1.5">
+            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+              Langue des réponses IA
+            </span>
+            <select
+              value={draft.responseLanguage}
+              onChange={(e) => setDraft((prev) => ({ ...prev, responseLanguage: e.target.value }))}
+              className="h-10 w-full rounded-xl border px-3 text-sm outline-none"
+              style={{
+                backgroundColor: "var(--bg-secondary)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              {AI_RESPONSE_LANGUAGES.map((lang) => (
+                <option key={lang} value={lang}>
+                  {lang}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Consignes personnelles */}
+          <label className="block space-y-1.5">
+            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+              Préférences d&apos;étude biblique (optionnel)
+            </span>
+            <textarea
+              rows={3}
+              value={draft.customInstructions}
+              onChange={(e) => setDraft((prev) => ({ ...prev, customInstructions: e.target.value }))}
+              placeholder="Ex. Privilégie les renvois vers les Évangiles et termine par une courte prière."
+              className="w-full rounded-xl border p-3 text-sm outline-none"
+              style={{
+                backgroundColor: "var(--bg-secondary)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            />
+          </label>
+
+          {/* URL du serveur Sela (développeur / auto-hébergement uniquement — aucune clé API) */}
+          <div className="border-t pt-3" style={{ borderColor: "var(--border-subtle)" }}>
+            <button
+              type="button"
+              onClick={() => setShowServerConfig((s) => !s)}
+              className="flex w-full items-center justify-between text-xs font-semibold"
+              style={{ color: "var(--text-muted)" }}
+            >
+              <span className="flex items-center gap-1.5">
+                <Server className="h-3.5 w-3.5" />
+                Serveur Sela (avancé)
+              </span>
+              {showServerConfig ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </button>
+            {showServerConfig && (
+              <div className="mt-2.5 space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={serverUrl}
+                    onChange={(e) => setServerUrl(e.target.value)}
+                    placeholder="https://sela.wdmanager.store"
+                    className="h-9 flex-1 rounded-xl border px-3 text-xs outline-none"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={checkingServer}
+                    onClick={handleCheckServer}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:bg-white/10"
+                    style={{
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {checkingServer && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Tester
+                  </button>
+                </div>
+                {serverMsg && (
+                  <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                    {serverMsg}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Pied de modale */}
         <div
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-5 py-3.5"
+          className="flex shrink-0 items-center justify-end gap-2 border-t px-5 py-3.5"
           style={{ borderColor: "var(--border-subtle)" }}
         >
           <button
             type="button"
-            disabled={testing}
-            onClick={handleTest}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition-colors hover:bg-white/10 disabled:opacity-50"
+            onClick={onClose}
+            className="h-10 rounded-xl px-4 text-xs font-semibold hover:bg-white/10"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            Annuler
+          </button>
+          <button
+            type="submit"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
             style={{
-              borderColor: "var(--blue)",
-              color: "var(--blue)",
+              backgroundColor: "var(--inverse-bg)",
+              color: "var(--inverse-fg)",
             }}
           >
-            {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
-            <span>{testing ? "Test en cours..." : "Tester & détecter"}</span>
+            <Save className="h-3.5 w-3.5" />
+            Enregistrer
           </button>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-9 rounded-full border px-4 text-xs font-semibold hover:bg-white/10"
-              style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full px-5 text-xs font-bold transition-transform active:scale-95"
-              style={{
-                backgroundColor: "var(--inverse-bg)",
-                color: "var(--inverse-fg)",
-              }}
-            >
-              <Save className="h-3.5 w-3.5" />
-              <span>Enregistrer</span>
-            </button>
-          </div>
         </div>
       </form>
     </div>

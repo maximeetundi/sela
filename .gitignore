@@ -7,6 +7,8 @@ dist/
 target/
 bible-core/target/
 src-tauri/target/
+sela-server/target/
+sela-server/.env
 src-tauri/gen/
 src-tauri/assets/starter_bible.sqlite.gz
 *.apk

@@ -4,6 +4,7 @@ import { AiSettingsModal } from "./components/AiSettingsModal";
 import { AiDisplayMode, AiStudyModal, AiStudyTarget } from "./components/AiStudyModal";
 import { AudioPlayer } from "./components/AudioPlayer";
 import { AudioPromptModal, AudioPromptState } from "./components/AudioPromptModal";
+import { AuthModal } from "./components/AuthModal";
 import { AutoScrollMiniPill, AutoScrollPopover } from "./components/AutoScrollPopover";
 import { BookChapterModal } from "./components/BookChapterModal";
 import { CompanionPanel } from "./components/CompanionPanel";
@@ -22,6 +23,13 @@ import { VersionsModal } from "./components/VersionsModal";
 import { useAutoScroll } from "./hooks/useAutoScroll";
 import { AiConfig, DEFAULT_AI_CONFIG, parseAiConfig } from "./lib/ai";
 import { api } from "./lib/api";
+import {
+  cloudApi,
+  CloudQuota,
+  CloudSession,
+  loadStoredQuota,
+  loadStoredSession,
+} from "./lib/cloud";
 import {
   I18nProvider,
   parseUiLanguage,
@@ -165,6 +173,10 @@ export default function App() {
   const [noteEditorTarget, setNoteEditorTarget] = useState<NoteEditorTarget | null>(null);
   const [aiConfig, setAiConfig] = useState<AiConfig>(DEFAULT_AI_CONFIG);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [cloudSession, setCloudSession] = useState<CloudSession | null>(() => loadStoredSession());
+  const [cloudQuota, setCloudQuota] = useState<CloudQuota | null>(() => loadStoredQuota());
+  const [cloudSyncing, setCloudSyncing] = useState(false);
   const [aiStudyTarget, setAiStudyTarget] = useState<AiStudyTarget | null>(null);
   const [aiDisplayMode, setAiDisplayMode] = useState<AiDisplayMode>("modal");
   const [activeAiProjectId, setActiveAiProjectId] = useState<string | null>(null);
@@ -851,6 +863,75 @@ export default function App() {
     api.savePreferences({ aiConfig: JSON.stringify(next) }).catch(() => {});
   }, []);
 
+  const handleSyncNow = useCallback(async () => {
+    if (!cloudSession || cloudSyncing) return;
+    setCloudSyncing(true);
+    try {
+      const res = await cloudApi.syncNow(readingGoals);
+      if (res.mergedGoals) {
+        setReadingGoals(res.mergedGoals);
+        api.savePreferences({ readingGoals: JSON.stringify(res.mergedGoals) }).catch(() => {});
+      }
+      const bmList = await api.listBookmarks().catch(() => null);
+      if (bmList) setBookmarks(bmList);
+      const me = await cloudApi.me().catch(() => null);
+      if (me) {
+        setCloudQuota(me.quota);
+        setCloudSession((prev) => (prev ? { ...prev, user: me.user } : prev));
+      }
+    } catch {
+      // Silencieux si hors-ligne : SQLite local reste intact
+    } finally {
+      setCloudSyncing(false);
+    }
+  }, [cloudSession, cloudSyncing, readingGoals]);
+
+  const handleAuthenticated = useCallback(
+    (session: CloudSession, quota: CloudQuota) => {
+      setCloudSession(session);
+      setCloudQuota(quota);
+      setTimeout(() => {
+        cloudApi
+          .syncNow(readingGoals)
+          .then(async (res) => {
+            if (res.mergedGoals) {
+              setReadingGoals(res.mergedGoals);
+              api
+                .savePreferences({ readingGoals: JSON.stringify(res.mergedGoals) })
+                .catch(() => {});
+            }
+            const bmList = await api.listBookmarks().catch(() => null);
+            if (bmList) setBookmarks(bmList);
+          })
+          .catch(() => {});
+      }, 150);
+    },
+    [readingGoals],
+  );
+
+  const handleLogout = useCallback(async () => {
+    await cloudApi.logout();
+    setCloudSession(null);
+    setCloudQuota(null);
+  }, []);
+
+  useEffect(() => {
+    if (!cloudSession) return;
+    let alive = true;
+    cloudApi
+      .me()
+      .then((res) => {
+        if (!alive) return;
+        setCloudQuota(res.quota);
+        setCloudSession((prev) => (prev ? { ...prev, user: res.user } : prev));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openAiStudyForVerses = useCallback(
     (verseNums: number[]) => {
       if (!chapter || verseNums.length === 0) return;
@@ -1492,6 +1573,8 @@ export default function App() {
         onOpenOffline={() => setOfflineOpen(true)}
         onOpenAiStudy={openAiStudyPage}
         onOpenAiSettings={() => setAiSettingsOpen(true)}
+        cloudSession={cloudSession}
+        onOpenAuth={() => setAuthModalOpen(true)}
         onOpenVersions={openVersionsModalSelect}
         onOpenLanguageModal={() => setLanguageModalOpen(true)}
         onOpenSearch={() => {
@@ -1662,6 +1745,10 @@ export default function App() {
         <AiStudyModal
           target={aiStudyTarget}
           aiConfig={aiConfig}
+          cloudSession={cloudSession}
+          cloudQuota={cloudQuota}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onQuotaUpdated={setCloudQuota}
           displayMode={aiDisplayMode}
           activeProjectId={activeAiProjectId}
           onChangeActiveProject={handleChangeActiveAiProject}
@@ -1834,8 +1921,20 @@ export default function App() {
       <AiSettingsModal
         open={aiSettingsOpen}
         config={aiConfig}
+        cloudSession={cloudSession}
+        cloudQuota={cloudQuota}
+        syncing={cloudSyncing}
+        onSyncNow={handleSyncNow}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onLogout={handleLogout}
         onSaveConfig={handleSaveAiConfig}
         onClose={() => setAiSettingsOpen(false)}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        onAuthenticated={handleAuthenticated}
+        onClose={() => setAuthModalOpen(false)}
       />
 
       <LanguageModal

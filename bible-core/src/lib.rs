@@ -293,6 +293,12 @@ pub struct AiStudyResponse {
     pub content: String,
     pub model: String,
     pub provider: String,
+    #[serde(default)]
+    pub prompt_tokens: u32,
+    #[serde(default)]
+    pub completion_tokens: u32,
+    #[serde(default)]
+    pub total_tokens: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
