@@ -142,6 +142,7 @@ dependencies = [
  "chrono",
  "directories",
  "futures-util",
+ "libc",
  "regex",
  "reqwest",
  "rusqlite",

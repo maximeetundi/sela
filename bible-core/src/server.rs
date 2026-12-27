@@ -1,8 +1,8 @@
 use crate::ai::{run_ai_study, test_ai_connection};
 use crate::audio::{
-    delete_book_audio_for_version, download_chapter_for_version, get_audio_stats_for_version,
-    is_valid_audio_version_id, list_available_audio_versions, local_audio_path_for_version,
-    new_download_state, start_batch_download_for_version,
+    check_storage_for_download, delete_book_audio_for_version, download_chapter_for_version,
+    get_audio_stats_for_version, is_valid_audio_version_id, list_available_audio_versions,
+    local_audio_path_for_version, new_download_state, start_batch_download_for_version_with_label,
 };
 use crate::db::Database;
 use crate::importer::{
@@ -66,6 +66,22 @@ struct DownloadBooksBody {
     version_id: Option<String>,
     #[serde(default)]
     book_nrs: Vec<u32>,
+    #[serde(default)]
+    label: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StorageCheckBody {
+    #[serde(default = "default_storage_kind")]
+    kind: String,
+    #[serde(default)]
+    version_id: Option<String>,
+    #[serde(default)]
+    book_nrs: Vec<u32>,
+}
+
+fn default_storage_kind() -> String {
+    "info".to_string()
 }
 
 #[derive(Debug, Deserialize)]
@@ -145,9 +161,36 @@ async fn handle_install_version(
     State(state): State<AppState>,
     Json(body): Json<InstallVersionBody>,
 ) -> Response {
+    if let Ok(check) = check_storage_for_download(&state.db, "version", Some(&body.id), &[]) {
+        if !check.enough_space {
+            return api_error(
+                StatusCode::INSUFFICIENT_STORAGE,
+                format!(
+                    "Espace insuffisant sur ton appareil ({} libres, {} de réserve de sécurité requis).",
+                    crate::audio::format_bytes_human(check.available_bytes),
+                    crate::audio::format_bytes_human(check.reserve_bytes),
+                ),
+            );
+        }
+    }
     match install_catalog_version(&state.db, &body.id, body.short_name.as_deref()).await {
         Ok(v) => (StatusCode::CREATED, Json(v)).into_response(),
         Err(e) => api_error(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+async fn handle_storage_check(
+    State(state): State<AppState>,
+    Json(body): Json<StorageCheckBody>,
+) -> Response {
+    match check_storage_for_download(
+        &state.db,
+        body.kind.trim(),
+        body.version_id.as_deref(),
+        &body.book_nrs,
+    ) {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => api_error(StatusCode::BAD_REQUEST, e),
     }
 }
 
@@ -314,11 +357,12 @@ async fn handle_download_books(
     Json(body): Json<DownloadBooksBody>,
 ) -> Response {
     let version = body.version_id.unwrap_or_else(|| "ls1910".to_string());
-    match start_batch_download_for_version(
+    match start_batch_download_for_version_with_label(
         state.db.clone(),
         state.downloads.clone(),
         version,
         body.book_nrs,
+        body.label,
     ) {
         Ok(total) => Json(json!({ "started": true, "total": total })).into_response(),
         Err(e) => api_error(StatusCode::CONFLICT, e),
@@ -599,6 +643,7 @@ pub fn build_public_web_bible_router(db: Database) -> Router {
         .route("/api/chapter-cross-references", get(handle_chapter_cross_references))
         .route("/api/verses/batch", post(handle_verses_batch))
         .route("/api/audio/versions", get(handle_audio_versions))
+        .route("/api/storage/check", post(handle_storage_check))
         .route("/api/audio/stats", get(handle_audio_stats))
         .route("/api/audio/stream/{version_id}/{book_nr}/{chapter}", get(handle_audio_stream_version))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
@@ -640,6 +685,7 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
         .route("/api/bookmarks/{id}", delete(handle_delete_bookmark))
         .route("/api/preferences", get(handle_get_preferences).post(handle_set_preferences))
         .route("/api/audio/versions", get(handle_audio_versions))
+        .route("/api/storage/check", post(handle_storage_check))
         .route("/api/audio/stats", get(handle_audio_stats))
         .route("/api/audio/download/chapter", post(handle_download_chapter))
         .route("/api/audio/download/books", post(handle_download_books))

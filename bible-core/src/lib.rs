@@ -184,6 +184,21 @@ pub struct AudioStatsResponse {
     pub books: Vec<BookAudioStats>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageCheckResult {
+    pub supported: bool,
+    pub available_bytes: u64,
+    pub total_bytes: u64,
+    pub reserve_bytes: u64,
+    pub estimated_download_bytes: u64,
+    pub remaining_after_bytes: u64,
+    pub missing_chapters: u32,
+    pub total_chapters: u32,
+    pub already_downloaded_chapters: u32,
+    pub enough_space: bool,
+    pub shortfall_bytes: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct DownloadState {
     pub active: bool,
@@ -194,6 +209,16 @@ pub struct DownloadState {
     pub current_label: String,
     pub last_error: Option<String>,
     pub cancel_requested: bool,
+    #[serde(default)]
+    pub version_id: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub book_nrs: Vec<u32>,
+    #[serde(default)]
+    pub bytes_downloaded: u64,
+    #[serde(default)]
+    pub paused_low_storage: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

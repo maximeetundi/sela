@@ -16,6 +16,7 @@ import {
   CrossReferenceItem,
   DownloadState,
   SearchResult,
+  StorageCheckResult,
   VerseLookupItem,
   VersionInfo,
 } from "./types";
@@ -460,6 +461,42 @@ export const api = {
       : httpJson(`/api/audio/stats?version=${encodeURIComponent(versionId)}`);
   },
 
+  checkDownloadStorage(
+    kind: "audio" | "version" | "info",
+    versionId?: string,
+    bookNrs: number[] = [],
+  ): Promise<StorageCheckResult> {
+    if (isWebRuntime()) {
+      return Promise.resolve({
+        supported: false,
+        available_bytes: 0,
+        total_bytes: 0,
+        reserve_bytes: 500 * 1024 * 1024,
+        estimated_download_bytes: 0,
+        remaining_after_bytes: 0,
+        missing_chapters: 0,
+        total_chapters: 0,
+        already_downloaded_chapters: 0,
+        enough_space: true,
+        shortfall_bytes: 0,
+      });
+    }
+    return isTauriRuntime()
+      ? tauriInvoke("check_download_storage", {
+          kind,
+          versionId: versionId ?? null,
+          bookNrs,
+        })
+      : httpJson("/api/storage/check", {
+          method: "POST",
+          body: JSON.stringify({
+            kind,
+            version_id: versionId ?? null,
+            book_nrs: bookNrs,
+          }),
+        });
+  },
+
   downloadChapterAudio(
     bookNr: number,
     chapter: number,
@@ -477,13 +514,14 @@ export const api = {
   downloadBooksAudio(
     bookNrs: number[],
     versionId = "ls1910",
+    label?: string,
   ): Promise<{ started: boolean; total: number }> {
     if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
-      ? tauriInvoke("download_books_audio", { versionId, bookNrs })
+      ? tauriInvoke("download_books_audio", { versionId, bookNrs, label: label ?? null })
       : httpJson("/api/audio/download/books", {
           method: "POST",
-          body: JSON.stringify({ version_id: versionId, book_nrs: bookNrs }),
+          body: JSON.stringify({ version_id: versionId, book_nrs: bookNrs, label: label ?? null }),
         });
   },
 

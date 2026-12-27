@@ -11,7 +11,8 @@ use bible_core::{
     AiConversationRecord, AiProjectRecord, AiStudyRequest, AiStudyResponse,
     AiTestRequest, AiTestResponse, AudioStatsResponse, BookInfo, Bookmark, BookmarkInput,
     CatalogVersion, ChapterResponse, CrossReferenceItem, DownloadState, PreferencesMap,
-    SearchResult, SharedDownloadState, VerseLookupItem, VerseTimestampInput, VersionInfo,
+    SearchResult, SharedDownloadState, StorageCheckResult, VerseLookupItem, VerseTimestampInput,
+    VersionInfo,
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -85,9 +86,36 @@ async fn install_version(
     id: String,
     short_name: Option<String>,
 ) -> Result<VersionInfo, String> {
+    if let Ok(check) =
+        bible_core::audio::check_storage_for_download(&state.db, "version", Some(&id), &[])
+    {
+        if !check.enough_space {
+            return Err(format!(
+                "Espace insuffisant sur ton appareil ({} libres, {} de réserve de sécurité requis).",
+                bible_core::audio::format_bytes_human(check.available_bytes),
+                bible_core::audio::format_bytes_human(check.reserve_bytes),
+            ));
+        }
+    }
     install_catalog_version(&state.db, &id, short_name.as_deref())
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn check_download_storage(
+    state: State<'_, DesktopState>,
+    kind: String,
+    version_id: Option<String>,
+    book_nrs: Option<Vec<u32>>,
+) -> Result<StorageCheckResult, String> {
+    bible_core::audio::check_storage_for_download(
+        &state.db,
+        kind.trim(),
+        version_id.as_deref(),
+        &book_nrs.unwrap_or_default(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -233,13 +261,15 @@ fn download_books_audio(
     state: State<'_, DesktopState>,
     version_id: Option<String>,
     book_nrs: Vec<u32>,
+    label: Option<String>,
 ) -> Result<DownloadBatchResult, String> {
     let vid = version_id.unwrap_or_else(|| "ls1910".to_string());
-    let total = bible_core::audio::start_batch_download_for_version(
+    let total = bible_core::audio::start_batch_download_for_version_with_label(
         state.db.clone(),
         state.downloads.clone(),
         vid,
         book_nrs,
+        label,
     )
     .map_err(|e| e.to_string())?;
     Ok(DownloadBatchResult {
@@ -430,6 +460,7 @@ pub fn run() {
             get_preferences,
             save_preferences,
             get_audio_stats,
+            check_download_storage,
             download_chapter_audio,
             download_books_audio,
             cancel_audio_download,

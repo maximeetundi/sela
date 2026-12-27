@@ -50,7 +50,9 @@ import {
   ChapterRef,
   ChapterResponse,
   DEFAULT_SETTINGS,
+  DownloadState,
   HighlightColor,
+  PendingAudioDownloadJob,
   ReaderSettings,
   ReadingGoal,
   RecentChapter,
@@ -172,6 +174,15 @@ export default function App() {
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [downloadedAudioCount, setDownloadedAudioCount] = useState<number>(0);
+  const [downloadProgress, setDownloadProgress] = useState<DownloadState | null>(null);
+  const [pendingDownloadJob, setPendingDownloadJob] = useState<PendingAudioDownloadJob | null>(() => {
+    try {
+      const raw = localStorage.getItem("sela.pendingAudioDownload");
+      return raw ? (JSON.parse(raw) as PendingAudioDownloadJob) : null;
+    } catch {
+      return null;
+    }
+  });
   const [planProgress, setPlanProgress] = useState<Record<string, string[]>>({});
   const [recents, setRecents] = useState<RecentChapter[]>([]);
   const [readingGoals, setReadingGoals] = useState<ReadingGoal[]>([]);
@@ -1467,6 +1478,131 @@ export default function App() {
     ],
   );
 
+  const persistPendingJob = useCallback((job: PendingAudioDownloadJob | null) => {
+    setPendingDownloadJob(job);
+    try {
+      if (job) {
+        localStorage.setItem("sela.pendingAudioDownload", JSON.stringify(job));
+      } else {
+        localStorage.removeItem("sela.pendingAudioDownload");
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleStartAudioDownload = useCallback(
+    async (bookNrs: number[], versionId: string, label: string) => {
+      const res = await api.downloadBooksAudio(bookNrs, versionId, label);
+      persistPendingJob({
+        versionId,
+        bookNrs,
+        label,
+        total: res.total,
+        completed: 0,
+        pausedLowStorage: false,
+      });
+      const p = await api.getDownloadProgress().catch(() => null);
+      if (p) setDownloadProgress(p);
+    },
+    [persistPendingJob],
+  );
+
+  const handleCancelAudioDownload = useCallback(async () => {
+    await api.cancelAudioDownload();
+    const p = await api.getDownloadProgress().catch(() => null);
+    if (p) setDownloadProgress(p);
+  }, []);
+
+  // Vérification initiale de tout téléchargement déjà actif en arrière-plan
+  useEffect(() => {
+    if (isWebRuntime()) return;
+    api
+      .getDownloadProgress()
+      .then((p) => {
+        if (p) {
+          setDownloadProgress(p);
+          if (p.active && p.total > 0) {
+            persistPendingJob({
+              versionId: p.version_id || currentVersion,
+              bookNrs: p.book_nrs || [],
+              label: p.label || p.current_label || currentVersion.toUpperCase(),
+              total: p.total,
+              completed: p.completed,
+              pausedLowStorage: Boolean(p.paused_low_storage),
+            });
+          }
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Polling global continu même lorsque la modale Audio hors-ligne est fermée
+  useEffect(() => {
+    if (isWebRuntime() || !downloadProgress?.active) return;
+    let alive = true;
+    const timer = window.setInterval(async () => {
+      try {
+        const p = await api.getDownloadProgress();
+        if (!alive) return;
+        setDownloadProgress(p);
+        if (p.active) {
+          persistPendingJob({
+            versionId: p.version_id || pendingDownloadJob?.versionId || currentVersion,
+            bookNrs: p.book_nrs ?? pendingDownloadJob?.bookNrs ?? [],
+            label:
+              p.label ||
+              pendingDownloadJob?.label ||
+              p.current_label ||
+              currentVersion.toUpperCase(),
+            total: p.total,
+            completed: p.completed,
+            pausedLowStorage: Boolean(p.paused_low_storage),
+          });
+        } else {
+          handleAudioChanged();
+          const completedCleanly =
+            p.total > 0 &&
+            p.completed >= p.total &&
+            p.failed === 0 &&
+            !p.cancel_requested &&
+            !p.paused_low_storage;
+          if (completedCleanly) {
+            persistPendingJob(null);
+          } else if (p.total > 0) {
+            persistPendingJob({
+              versionId: p.version_id || pendingDownloadJob?.versionId || currentVersion,
+              bookNrs: p.book_nrs ?? pendingDownloadJob?.bookNrs ?? [],
+              label:
+                p.label ||
+                pendingDownloadJob?.label ||
+                p.current_label ||
+                currentVersion.toUpperCase(),
+              total: p.total,
+              completed: p.completed,
+              pausedLowStorage: Boolean(p.paused_low_storage),
+            });
+          }
+        }
+      } catch {
+        // ignore transient errors
+      }
+    }, 1200);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [
+    downloadProgress?.active,
+    currentVersion,
+    handleAudioChanged,
+    pendingDownloadJob?.bookNrs,
+    pendingDownloadJob?.label,
+    pendingDownloadJob?.versionId,
+    persistPendingJob,
+  ]);
+
   const handleToggleAudioHeader = useCallback(() => {
     if (!audioVisible) {
       if (!hasServerAudio(currentVersion)) {
@@ -1647,6 +1783,7 @@ export default function App() {
         currentVersionId={currentVersion}
         currentVersionShort={activeVersionShort}
         downloadedAudioCount={downloadedAudioCount}
+        downloadProgress={downloadProgress}
         goalsCount={readingGoals.length}
         hasActiveGoal={Boolean(activeGoal)}
         activeSection={isAiPageOpen ? "ai" : "bible"}
@@ -1718,6 +1855,8 @@ export default function App() {
           chapter={chapterNr}
           chapterCount={chapter?.total_chapters ?? currentBookInfo?.chapter_count ?? 1}
           audioVisible={audioVisible}
+          downloadProgress={downloadProgress}
+          onOpenOffline={() => setOfflineOpen(true)}
           autoScrollEnabled={autoScrollEnabled}
           companionOpen={companionOpen}
           parallelEnabled={parallelEnabled}
@@ -2019,6 +2158,11 @@ export default function App() {
         open={offlineOpen}
         defaultVersionId={currentVersion}
         audioMode={settings.audioMode}
+        progress={downloadProgress}
+        pendingJob={pendingDownloadJob}
+        onStartDownload={handleStartAudioDownload}
+        onCancelDownload={handleCancelAudioDownload}
+        onClearPendingJob={() => persistPendingJob(null)}
         onChangeAudioMode={(audioMode) => updateSettings({ audioMode })}
         onAudioChanged={handleAudioChanged}
         onClose={() => setOfflineOpen(false)}

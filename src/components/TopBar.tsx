@@ -7,6 +7,7 @@ import {
   ChevronsDown,
   Columns2,
   Globe,
+  HardDriveDownload,
   Headphones,
   Info,
   Keyboard,
@@ -23,9 +24,9 @@ import {
   Sun,
   X,
 } from "./Icons";
-import { BookInfo, ReaderSettings, SearchResult, ThemeMode, VersionInfo } from "../lib/types";
+import { BookInfo, DownloadState, ReaderSettings, SearchResult, ThemeMode, VersionInfo } from "../lib/types";
 import { CloudSession } from "../lib/cloud";
-import { api } from "../lib/api";
+import { api, isWebRuntime } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 
 function getUserInitials(displayName: string, email: string): string {
@@ -47,6 +48,8 @@ interface TopBarProps {
   chapter: number;
   chapterCount: number;
   audioVisible: boolean;
+  downloadProgress?: DownloadState | null;
+  onOpenOffline?: () => void;
   autoScrollEnabled: boolean;
   companionOpen: boolean;
   parallelEnabled: boolean;
@@ -81,6 +84,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   chapter,
   chapterCount,
   audioVisible,
+  downloadProgress = null,
+  onOpenOffline,
   autoScrollEnabled,
   companionOpen,
   parallelEnabled,
@@ -554,6 +559,18 @@ export const TopBar: React.FC<TopBarProps> = ({
     </div>
   );
 
+  const bgActive = !isWebRuntime() && Boolean(downloadProgress?.active);
+  const bgPct =
+    downloadProgress && downloadProgress.total > 0
+      ? Math.round(((downloadProgress.completed + downloadProgress.failed) / downloadProgress.total) * 100)
+      : 0;
+  const bgTooltip = downloadProgress
+    ? t("storage.bgTooltip", {
+        label: downloadProgress.label || downloadProgress.current_label || "Audio",
+        pct: bgPct,
+      })
+    : "";
+
   return (
     <header
       className="sticky top-0 z-30 w-full"
@@ -832,6 +849,34 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Sparkles className="h-4 w-4" />
           </button>
+
+          {bgActive && (
+            <button
+              type="button"
+              onClick={onOpenOffline}
+              className="relative flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold transition-colors hover:opacity-90"
+              style={{
+                backgroundColor: "var(--blue-soft)",
+                borderColor: "var(--blue)",
+                color: "var(--blue)",
+              }}
+              title={bgTooltip}
+              aria-label={bgTooltip}
+            >
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span
+                  className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
+                  style={{ backgroundColor: "var(--blue)" }}
+                />
+                <span
+                  className="relative inline-flex h-2 w-2 rounded-full"
+                  style={{ backgroundColor: "var(--blue)" }}
+                />
+              </span>
+              <HardDriveDownload className="h-3.5 w-3.5 shrink-0 animate-pulse" />
+              <span className="tabular-nums">{bgPct}%</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1185,6 +1230,33 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             {activeVersion?.short_name ?? currentVersion.toUpperCase()}
           </button>
+          {bgActive && (
+            <button
+              type="button"
+              onClick={onOpenOffline}
+              className="relative flex h-7 items-center gap-1 rounded-full border px-2 text-[10px] font-bold sm:h-8 sm:px-2.5 sm:text-[11px]"
+              style={{
+                backgroundColor: "var(--blue-soft)",
+                borderColor: "var(--blue)",
+                color: "var(--blue)",
+              }}
+              title={bgTooltip}
+              aria-label={bgTooltip}
+            >
+              <span className="relative flex h-1.5 w-1.5 shrink-0">
+                <span
+                  className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
+                  style={{ backgroundColor: "var(--blue)" }}
+                />
+                <span
+                  className="relative inline-flex h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: "var(--blue)" }}
+                />
+              </span>
+              <HardDriveDownload className="h-3.5 w-3.5 shrink-0 animate-pulse" />
+              <span className="tabular-nums">{bgPct}%</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleAudio}

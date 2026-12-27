@@ -1,12 +1,216 @@
 use crate::db::Database;
-use crate::{AudioStatsResponse, BookAudioStats, DownloadState, SharedDownloadState};
+use crate::{AudioStatsResponse, BookAudioStats, DownloadState, SharedDownloadState, StorageCheckResult};
 use anyhow::{anyhow, Context, Result};
 use futures_util::StreamExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Semaphore;
+
+/// Espace libre minimal conservé sur l'appareil pour éviter tout ralentissement ou blocage (500 Mo).
+pub const MIN_DEVICE_RESERVE_BYTES: u64 = 500 * 1024 * 1024;
+/// Estimation moyenne par chapitre MP3 si aucune statistique locale n'est disponible (~1,91 Mo).
+pub const AVG_AUDIO_CHAPTER_BYTES: u64 = 2_000_000;
+/// Estimation de stockage pour une version texte téléchargée + index FTS5 (~15 Mo).
+pub const ESTIMATED_TEXT_VERSION_BYTES: u64 = 15 * 1024 * 1024;
+
+pub fn format_bytes_human(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("{:.2} Go", b / GB)
+    } else if b >= MB {
+        format!("{:.0} Mo", (b / MB).ceil())
+    } else if b >= KB {
+        format!("{:.0} Ko", (b / KB).ceil())
+    } else {
+        format!("{} o", bytes)
+    }
+}
+
+/// Retourne `(octets_disponibles, octets_totaux)` pour le système de fichiers hébergeant `path`.
+#[cfg(unix)]
+pub fn query_available_storage(path: &Path) -> Option<(u64, u64)> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut probe = path.to_path_buf();
+    while !probe.exists() {
+        if let Some(parent) = probe.parent() {
+            if parent == probe {
+                break;
+            }
+            probe = parent.to_path_buf();
+        } else {
+            break;
+        }
+    }
+    if !probe.exists() {
+        probe = PathBuf::from("/");
+    }
+
+    let c_path = CString::new(probe.as_os_str().as_bytes()).ok()?;
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    let rc = unsafe { libc::statvfs(c_path.as_ptr(), &mut stat) };
+    if rc != 0 {
+        return None;
+    }
+
+    // Cast explicite u64 pour compatibilité 32-bit Android (armv7 / i686)
+    let block_size = stat.f_frsize as u64;
+    let effective_block = if block_size > 0 { block_size } else { stat.f_bsize as u64 };
+    let available = (stat.f_bavail as u64).saturating_mul(effective_block);
+    let total = (stat.f_blocks as u64).saturating_mul(effective_block);
+    Some((available, total))
+}
+
+#[cfg(not(unix))]
+pub fn query_available_storage(_path: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+fn estimate_chapter_size_bytes(db: &Database, version_id: &str) -> u64 {
+    let min_floor: u64 = 1_600_000;
+    let sample = if version_id == "ls1910" {
+        db.get_audio_stats()
+            .ok()
+            .filter(|s| s.downloaded_tracks >= 3)
+            .map(|s| s.total_bytes_local / (s.downloaded_tracks as u64))
+    } else {
+        get_audio_stats_for_version(db, version_id)
+            .ok()
+            .filter(|s| s.downloaded_tracks >= 3)
+            .map(|s| s.total_bytes_local / (s.downloaded_tracks as u64))
+    };
+    sample.unwrap_or(AVG_AUDIO_CHAPTER_BYTES).max(min_floor)
+}
+
+pub fn compute_storage_check_from_values(
+    available_opt: Option<(u64, u64)>,
+    estimated_download_bytes: u64,
+    total_chapters: u32,
+    already_downloaded_chapters: u32,
+) -> StorageCheckResult {
+    let missing_chapters = total_chapters.saturating_sub(already_downloaded_chapters);
+    let reserve_bytes = MIN_DEVICE_RESERVE_BYTES;
+    let (supported, available_bytes, total_bytes) = match available_opt {
+        Some((avail, total)) => (true, avail, total),
+        None => (false, 0, 0),
+    };
+    let required = estimated_download_bytes.saturating_add(reserve_bytes);
+    let enough_space = !supported || available_bytes >= required;
+    let remaining_after_bytes = if supported {
+        available_bytes.saturating_sub(estimated_download_bytes)
+    } else {
+        0
+    };
+    let shortfall_bytes = if supported {
+        required.saturating_sub(available_bytes)
+    } else {
+        0
+    };
+
+    StorageCheckResult {
+        supported,
+        available_bytes,
+        total_bytes,
+        reserve_bytes,
+        estimated_download_bytes,
+        remaining_after_bytes,
+        missing_chapters,
+        total_chapters,
+        already_downloaded_chapters,
+        enough_space,
+        shortfall_bytes,
+    }
+}
+
+pub fn check_storage_for_download(
+    db: &Database,
+    kind: &str,
+    version_id: Option<&str>,
+    book_nrs: &[u32],
+) -> Result<StorageCheckResult> {
+    let _ = std::fs::create_dir_all(&db.data_dir);
+    let avail_opt = query_available_storage(&db.data_dir);
+
+    let (estimated_download_bytes, total_chapters, already_downloaded_chapters) = match kind {
+        "audio" => {
+            let vid = version_id.unwrap_or("ls1910").trim().to_ascii_lowercase();
+            let avg_bytes = estimate_chapter_size_bytes(db, &vid);
+            let target_books: Vec<u32> = if book_nrs.is_empty() {
+                (1..=66).collect()
+            } else {
+                book_nrs.to_vec()
+            };
+
+            let (total_ch, already_ch) = if vid == "ls1910" {
+                let tracks = db.get_tracks_for_books(&target_books)?;
+                let audio_dir = db.data_dir.join("audio");
+                let mut done = 0u32;
+                for (_, _, filename, _, already_dl) in &tracks {
+                    if *already_dl && audio_dir.join(filename).is_file() {
+                        done += 1;
+                    }
+                }
+                (tracks.len() as u32, done)
+            } else {
+                if find_server_audio_version(&vid).is_none() {
+                    return Err(anyhow!(
+                        "Audio non disponible sur le serveur pour la version '{}'.",
+                        vid
+                    ));
+                }
+                let dir = db.data_dir.join("audio").join(&vid);
+                let mut total = 0u32;
+                let mut done = 0u32;
+                for bn in &target_books {
+                    if *bn >= 1 && *bn <= 66 {
+                        let max_ch = STANDARD_BOOK_CHAPTERS[(*bn - 1) as usize];
+                        for ch in 1..=max_ch {
+                            total += 1;
+                            let p = dir.join(format!("{bn:02}_{ch:03}.mp3"));
+                            if let Ok(m) = std::fs::metadata(&p) {
+                                if m.is_file() && m.len() > 10_240 {
+                                    done += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                (total, done)
+            };
+
+            let missing = total_ch.saturating_sub(already_ch) as u64;
+            (missing.saturating_mul(avg_bytes), total_ch, already_ch)
+        }
+        "version" => (ESTIMATED_TEXT_VERSION_BYTES, 0, 0),
+        _ => (0, 0, 0),
+    };
+
+    Ok(compute_storage_check_from_values(
+        avail_opt,
+        estimated_download_bytes,
+        total_chapters,
+        already_downloaded_chapters,
+    ))
+}
+
+fn ensure_enough_space_error(check: &StorageCheckResult) -> Result<()> {
+    if check.enough_space {
+        return Ok(());
+    }
+    Err(anyhow!(
+        "Espace insuffisant sur ton appareil : ce téléchargement nécessite environ {} (+ {} de réserve de sécurité). Espace libre : {}. Libère au moins {}.",
+        format_bytes_human(check.estimated_download_bytes),
+        format_bytes_human(check.reserve_bytes),
+        format_bytes_human(check.available_bytes),
+        format_bytes_human(check.shortfall_bytes),
+    ))
+}
 
 pub const SERVER_AUDIO_VERSIONS: [(&str, &str, &str); 4] = [
     ("ls1910", "Louis Segond 1910", "fr"),
@@ -144,27 +348,51 @@ pub async fn download_chapter(
     Ok((final_path, len))
 }
 
-async fn download_url_to_file(
+async fn download_url_to_file_once(
     client: &reqwest::Client,
     url: &str,
     final_path: &PathBuf,
 ) -> Result<u64> {
     let part_path = final_path.with_extension("mp3.part");
-    let resp = client
-        .get(url)
+    let existing_len = std::fs::metadata(&part_path)
+        .map(|m| if m.is_file() { m.len() } else { 0 })
+        .unwrap_or(0);
+
+    let mut req = client.get(url);
+    if existing_len > 0 {
+        req = req.header(reqwest::header::RANGE, format!("bytes={existing_len}-"));
+    }
+
+    let resp = req
         .send()
         .await
         .with_context(|| format!("Échec connexion audio {}", url))?;
 
+    if resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+        let _ = tokio::fs::remove_file(&part_path).await;
+        return Err(anyhow!("Plage Range invalide, reprise depuis 0 nécessaire"));
+    }
+
+    let resumed = resp.status() == reqwest::StatusCode::PARTIAL_CONTENT && existing_len > 0;
     if !resp.status().is_success() {
         return Err(anyhow!("HTTP {} lors du téléchargement de {}", resp.status(), url));
     }
 
-    let mut file = tokio::fs::File::create(&part_path)
-        .await
-        .with_context(|| format!("Impossible de créer {:?}", part_path))?;
+    let mut file = if resumed {
+        tokio::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&part_path)
+            .await
+            .with_context(|| format!("Impossible d'ouvrir en reprise {:?}", part_path))?
+    } else {
+        tokio::fs::File::create(&part_path)
+            .await
+            .with_context(|| format!("Impossible de créer {:?}", part_path))?
+    };
+
     let mut stream = resp.bytes_stream();
-    let mut total_bytes = 0u64;
+    let mut total_bytes = if resumed { existing_len } else { 0u64 };
 
     while let Some(chunk) = stream.next().await {
         let data = chunk.with_context(|| format!("Erreur lecture flux audio {}", url))?;
@@ -191,11 +419,41 @@ async fn download_url_to_file(
     Ok(total_bytes)
 }
 
+async fn download_url_to_file(
+    client: &reqwest::Client,
+    url: &str,
+    final_path: &PathBuf,
+) -> Result<u64> {
+    let mut last_err = None;
+    for attempt in 0..3 {
+        match download_url_to_file_once(client, url, final_path).await {
+            Ok(bytes) => return Ok(bytes),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < 2 {
+                    let delay_ms = if attempt == 0 { 1500 } else { 3000 };
+                    tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                }
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| anyhow!("Échec téléchargement audio")))
+}
+
 /// Lance un téléchargement groupé asynchrone (concurrence max = 3) pour une liste de livres.
 pub fn start_batch_download(
     db: Database,
     state: SharedDownloadState,
     mut book_nrs: Vec<u32>,
+) -> Result<u32> {
+    start_batch_download_with_label(db, state, std::mem::take(&mut book_nrs), None)
+}
+
+pub fn start_batch_download_with_label(
+    db: Database,
+    state: SharedDownloadState,
+    mut book_nrs: Vec<u32>,
+    job_label: Option<String>,
 ) -> Result<u32> {
     {
         let guard = state.lock().unwrap();
@@ -203,6 +461,9 @@ pub fn start_batch_download(
             return Err(anyhow!("Un téléchargement est déjà en cours"));
         }
     }
+
+    let check = check_storage_for_download(&db, "audio", Some("ls1910"), &book_nrs)?;
+    ensure_enough_space_error(&check)?;
 
     if book_nrs.is_empty() {
         book_nrs = db.get_all_book_nrs()?;
@@ -213,6 +474,12 @@ pub fn start_batch_download(
     if total == 0 {
         return Err(anyhow!("Aucune piste audio à télécharger (manifeste vide ?)"));
     }
+
+    let stored_books = book_nrs.clone();
+    let display_label = job_label
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "LSG 1910".to_string());
 
     {
         let mut guard = state.lock().unwrap();
@@ -225,6 +492,11 @@ pub fn start_batch_download(
             current_label: "Préparation...".to_string(),
             last_error: None,
             cancel_requested: false,
+            version_id: "ls1910".to_string(),
+            label: display_label,
+            book_nrs: stored_books,
+            bytes_downloaded: 0,
+            paused_low_storage: false,
         };
     }
 
@@ -257,6 +529,21 @@ pub fn start_batch_download(
                 guard.completed += 1;
                 guard.skipped += 1;
                 continue;
+            }
+
+            // Garde de sécurité espace disque avant chaque nouveau chapitre
+            if let Some((avail, _)) = query_available_storage(&db.data_dir) {
+                if avail < MIN_DEVICE_RESERVE_BYTES {
+                    let mut guard = state.lock().unwrap();
+                    guard.cancel_requested = true;
+                    guard.paused_low_storage = true;
+                    guard.last_error = Some(format!(
+                        "Téléchargement mis en pause automatiquement : espace libre ({}) proche de la réserve de sécurité ({}).",
+                        format_bytes_human(avail),
+                        format_bytes_human(MIN_DEVICE_RESERVE_BYTES)
+                    ));
+                    break;
+                }
             }
 
             let permit = match semaphore.clone().acquire_owned().await {
@@ -293,6 +580,7 @@ pub fn start_batch_download(
                         let _ = db_clone.mark_audio_downloaded(book_nr, chapter, len);
                         let mut guard = state_clone.lock().unwrap();
                         guard.completed += 1;
+                        guard.bytes_downloaded = guard.bytes_downloaded.saturating_add(len);
                     }
                     Err(e) => {
                         let mut guard = state_clone.lock().unwrap();
@@ -309,8 +597,10 @@ pub fn start_batch_download(
 
         let mut guard = state.lock().unwrap();
         guard.active = false;
-        guard.current_label = if guard.cancel_requested {
-            "Téléchargement annulé".to_string()
+        guard.current_label = if guard.paused_low_storage {
+            "En pause (espace faible)".to_string()
+        } else if guard.cancel_requested {
+            "Téléchargement mis en pause".to_string()
         } else {
             "Terminé".to_string()
         };
@@ -360,6 +650,15 @@ pub async fn download_chapter_for_version(
         }
     }
 
+    let check = check_storage_for_download(db, "audio", Some(&vid), &[book_nr])?;
+    if check.supported && check.available_bytes < AVG_AUDIO_CHAPTER_BYTES.saturating_add(MIN_DEVICE_RESERVE_BYTES) {
+        return Err(anyhow!(
+            "Espace insuffisant sur ton appareil ({} libres, {} de réserve de sécurité requis).",
+            format_bytes_human(check.available_bytes),
+            format_bytes_human(MIN_DEVICE_RESERVE_BYTES)
+        ));
+    }
+
     let client = build_audio_client()?;
     let url = format!("{}/api/audio/stream/{}/{}/{}", sela_audio_base_url(), vid, book_nr, chapter);
     let len = download_url_to_file(&client, &url, &final_path).await?;
@@ -370,11 +669,21 @@ pub fn start_batch_download_for_version(
     db: Database,
     state: SharedDownloadState,
     version_id: String,
+    book_nrs: Vec<u32>,
+) -> Result<u32> {
+    start_batch_download_for_version_with_label(db, state, version_id, book_nrs, None)
+}
+
+pub fn start_batch_download_for_version_with_label(
+    db: Database,
+    state: SharedDownloadState,
+    version_id: String,
     mut book_nrs: Vec<u32>,
+    job_label: Option<String>,
 ) -> Result<u32> {
     let vid = version_id.trim().to_ascii_lowercase();
     if vid.is_empty() || vid == "ls1910" {
-        return start_batch_download(db, state, book_nrs);
+        return start_batch_download_with_label(db, state, book_nrs, job_label);
     }
     if find_server_audio_version(&vid).is_none() {
         return Err(anyhow!(
@@ -389,6 +698,9 @@ pub fn start_batch_download_for_version(
             return Err(anyhow!("Un téléchargement est déjà en cours"));
         }
     }
+
+    let check = check_storage_for_download(&db, "audio", Some(&vid), &book_nrs)?;
+    ensure_enough_space_error(&check)?;
 
     if book_nrs.is_empty() {
         book_nrs = (1..=66).collect();
@@ -412,6 +724,12 @@ pub fn start_batch_download_for_version(
     let version_dir = db.data_dir.join("audio").join(&vid);
     std::fs::create_dir_all(&version_dir)?;
 
+    let stored_books = book_nrs.clone();
+    let display_label = job_label
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| vid.to_uppercase());
+
     {
         let mut guard = state.lock().unwrap();
         *guard = DownloadState {
@@ -423,6 +741,11 @@ pub fn start_batch_download_for_version(
             current_label: format!("Préparation ({})...", vid.to_uppercase()),
             last_error: None,
             cancel_requested: false,
+            version_id: vid.clone(),
+            label: display_label,
+            book_nrs: stored_books,
+            bytes_downloaded: 0,
+            paused_low_storage: false,
         };
     }
 
@@ -461,6 +784,21 @@ pub fn start_batch_download_for_version(
                 }
             }
 
+            // Garde de sécurité espace disque avant chaque nouveau chapitre
+            if let Some((avail, _)) = query_available_storage(&db.data_dir) {
+                if avail < MIN_DEVICE_RESERVE_BYTES {
+                    let mut guard = state.lock().unwrap();
+                    guard.cancel_requested = true;
+                    guard.paused_low_storage = true;
+                    guard.last_error = Some(format!(
+                        "Téléchargement mis en pause automatiquement : espace libre ({}) proche de la réserve de sécurité ({}).",
+                        format_bytes_human(avail),
+                        format_bytes_human(MIN_DEVICE_RESERVE_BYTES)
+                    ));
+                    break;
+                }
+            }
+
             let permit = match semaphore.clone().acquire_owned().await {
                 Ok(p) => p,
                 Err(_) => break,
@@ -487,9 +825,10 @@ pub fn start_batch_download_for_version(
             handles.push(tokio::spawn(async move {
                 let _permit = permit;
                 match download_url_to_file(&client_clone, &url, &local_path).await {
-                    Ok(_) => {
+                    Ok(len) => {
                         let mut guard = state_clone.lock().unwrap();
                         guard.completed += 1;
+                        guard.bytes_downloaded = guard.bytes_downloaded.saturating_add(len);
                     }
                     Err(e) => {
                         let mut guard = state_clone.lock().unwrap();
@@ -506,8 +845,10 @@ pub fn start_batch_download_for_version(
 
         let mut guard = state.lock().unwrap();
         guard.active = false;
-        guard.current_label = if guard.cancel_requested {
-            "Téléchargement annulé".to_string()
+        guard.current_label = if guard.paused_low_storage {
+            "En pause (espace faible)".to_string()
+        } else if guard.cancel_requested {
+            "Téléchargement mis en pause".to_string()
         } else {
             "Terminé".to_string()
         };
@@ -648,4 +989,43 @@ pub fn list_available_audio_versions(db: &Database) -> Vec<serde_json::Value> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_compute_storage_check_reserve_and_shortfall() {
+        let mb = 1024 * 1024;
+        // 600 Mo libres, téléchargement de 200 Mo, réserve 500 Mo => manque 100 Mo
+        let res = compute_storage_check_from_values(Some((600 * mb, 10_000 * mb)), 200 * mb, 100, 20);
+        assert!(res.supported);
+        assert!(!res.enough_space);
+        assert_eq!(res.missing_chapters, 80);
+        assert_eq!(res.reserve_bytes, 500 * mb);
+        assert_eq!(res.shortfall_bytes, 100 * mb);
+        assert_eq!(res.remaining_after_bytes, 400 * mb);
+
+        // 800 Mo libres, téléchargement de 200 Mo, réserve 500 Mo => OK, 600 Mo restants
+        let ok_res = compute_storage_check_from_values(Some((800 * mb, 10_000 * mb)), 200 * mb, 100, 0);
+        assert!(ok_res.enough_space);
+        assert_eq!(ok_res.shortfall_bytes, 0);
+        assert_eq!(ok_res.remaining_after_bytes, 600 * mb);
+
+        // Plateforme non supportée => ne bloque pas
+        let unsup = compute_storage_check_from_values(None, 200 * mb, 100, 0);
+        assert!(!unsup.supported);
+        assert!(unsup.enough_space);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_query_available_storage_unix() {
+        let res = query_available_storage(Path::new("/tmp"));
+        assert!(res.is_some());
+        let (avail, total) = res.unwrap();
+        assert!(total > 0);
+        assert!(avail <= total);
+    }
 }

@@ -149,6 +149,29 @@ export interface AudioStatsResponse {
   books: BookAudioStats[];
 }
 
+export interface StorageCheckResult {
+  supported: boolean;
+  available_bytes: number;
+  total_bytes: number;
+  reserve_bytes: number;
+  estimated_download_bytes: number;
+  remaining_after_bytes: number;
+  missing_chapters: number;
+  total_chapters: number;
+  already_downloaded_chapters: number;
+  enough_space: boolean;
+  shortfall_bytes: number;
+}
+
+export interface PendingAudioDownloadJob {
+  versionId: string;
+  bookNrs: number[];
+  label: string;
+  total: number;
+  completed: number;
+  pausedLowStorage?: boolean;
+}
+
 export interface DownloadState {
   active: boolean;
   total: number;
@@ -158,6 +181,11 @@ export interface DownloadState {
   current_label: string;
   last_error: string | null;
   cancel_requested: boolean;
+  version_id?: string;
+  label?: string;
+  book_nrs?: number[];
+  bytes_downloaded?: number;
+  paused_low_storage?: boolean;
 }
 
 export type ThemeMode = "light" | "dark" | "sepia";

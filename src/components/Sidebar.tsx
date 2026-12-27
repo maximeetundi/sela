@@ -18,7 +18,7 @@ import {
   Target,
   X,
 } from "./Icons";
-import { ReaderSettings, RecentChapter } from "../lib/types";
+import { DownloadState, ReaderSettings, RecentChapter } from "../lib/types";
 import { isWebRuntime } from "../lib/api";
 import { CloudSession } from "../lib/cloud";
 import { useI18n } from "../lib/i18n";
@@ -44,6 +44,7 @@ interface SidebarProps {
   currentVersionId: string;
   currentVersionShort: string;
   downloadedAudioCount: number;
+  downloadProgress?: DownloadState | null;
   goalsCount: number;
   hasActiveGoal: boolean;
   onOpenHome: () => void;
@@ -84,6 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentVersionId,
   currentVersionShort,
   downloadedAudioCount,
+  downloadProgress = null,
   goalsCount,
   hasActiveGoal,
   onOpenHome,
@@ -114,6 +116,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { meta, t } = useI18n();
   const isWeb = isWebRuntime();
+  const bgActive = !isWeb && Boolean(downloadProgress?.active);
+  const bgPct =
+    downloadProgress && downloadProgress.total > 0
+      ? Math.round(((downloadProgress.completed + downloadProgress.failed) / downloadProgress.total) * 100)
+      : 0;
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -374,24 +381,48 @@ export const Sidebar: React.FC<SidebarProps> = ({
               style={{ color: "var(--text-nav)" }}
               title={`Audio (${settings.audioMode === "online" ? t("audio.online") : t("audio.offline")} • ${downloadedAudioCount})`}
             >
-              <span className={`flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
-                <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
+              <span className={`relative flex items-center ${collapsed ? "flex-col gap-1" : "gap-3"}`}>
+                <HardDriveDownload
+                  className={`h-[18px] w-[18px] shrink-0 ${bgActive ? "animate-pulse" : ""}`}
+                  style={bgActive ? { color: "var(--blue)" } : undefined}
+                />
+                {bgActive && (
+                  <span className="absolute -top-0.5 left-3 flex h-2 w-2">
+                    <span
+                      className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
+                      style={{ backgroundColor: "var(--blue)" }}
+                    />
+                    <span
+                      className="relative inline-flex h-2 w-2 rounded-full"
+                      style={{ backgroundColor: "var(--blue)" }}
+                    />
+                  </span>
+                )}
                 <span className="truncate">{t("nav.audioShort")}</span>
               </span>
               {!collapsed && (
                 <span
-                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
                   style={{
-                    backgroundColor:
-                      settings.audioMode === "online" ? "var(--blue-soft)" : "var(--green-soft)",
-                    color: settings.audioMode === "online" ? "var(--blue)" : "var(--green)",
+                    backgroundColor: bgActive
+                      ? "var(--blue-soft)"
+                      : settings.audioMode === "online"
+                        ? "var(--blue-soft)"
+                        : "var(--green-soft)",
+                    color: bgActive
+                      ? "var(--blue)"
+                      : settings.audioMode === "online"
+                        ? "var(--blue)"
+                        : "var(--green)",
                   }}
                 >
-                  {settings.audioMode === "online"
-                    ? t("audio.online")
-                    : downloadedAudioCount > 0
-                      ? downloadedAudioCount
-                      : t("audio.local")}
+                  {bgActive
+                    ? `${bgPct}%`
+                    : settings.audioMode === "online"
+                      ? t("audio.online")
+                      : downloadedAudioCount > 0
+                        ? downloadedAudioCount
+                        : t("audio.local")}
                 </span>
               )}
             </button>
@@ -639,18 +670,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className="flex h-10 items-center justify-between rounded-xl px-3 text-[13px] font-medium transition-colors hover:bg-white/10"
                     style={{ color: "var(--text-nav)" }}
                   >
-                    <span className="flex items-center gap-3">
-                      <HardDriveDownload className="h-[18px] w-[18px] shrink-0" />
+                    <span className="relative flex items-center gap-3">
+                      <HardDriveDownload
+                        className={`h-[18px] w-[18px] shrink-0 ${bgActive ? "animate-pulse" : ""}`}
+                        style={bgActive ? { color: "var(--blue)" } : undefined}
+                      />
                       <span>{t("nav.offlineAudio")}</span>
                     </span>
-                    {downloadedAudioCount > 0 && (
+                    {bgActive ? (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums"
+                        style={{ backgroundColor: "var(--blue-soft)", color: "var(--blue)" }}
+                      >
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span
+                            className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
+                            style={{ backgroundColor: "var(--blue)" }}
+                          />
+                          <span
+                            className="relative inline-flex h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: "var(--blue)" }}
+                          />
+                        </span>
+                        {bgPct}%
+                      </span>
+                    ) : downloadedAudioCount > 0 ? (
                       <span
                         className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
                         style={{ backgroundColor: "var(--green-soft)", color: "var(--green)" }}
                       >
                         {downloadedAudioCount}
                       </span>
-                    )}
+                    ) : null}
                   </button>
                 )}
               </nav>

@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from "./Icons";
-import { api } from "../lib/api";
+import { api, formatBytes, isWebRuntime } from "../lib/api";
 import { CatalogVersion } from "../lib/types";
 import { useI18n } from "../lib/i18n";
 
@@ -129,6 +129,20 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
+      if (!isWebRuntime()) {
+        const check = await api.checkDownloadStorage("version", item.id).catch(() => null);
+        if (check && check.supported && !check.enough_space) {
+          setErrorMsg(
+            `${t("storage.insufficientTitle")} — ${t("storage.insufficientBody", {
+              needed: formatBytes(check.estimated_download_bytes),
+              reserve: formatBytes(check.reserve_bytes),
+              free: formatBytes(check.available_bytes),
+              shortfall: formatBytes(check.shortfall_bytes),
+            })}`,
+          );
+          return;
+        }
+      }
       await api.installVersion(item.id, item.short_name);
       setCatalog((prev) =>
         prev.map((c) => (c.id === item.id ? { ...c, installed: true } : c)),
