@@ -1,9 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   clearScreen: false,
   server: {
     port: 5173,
@@ -16,7 +15,8 @@ export default defineConfig({
     },
   },
   build: {
-    target: ["es2022", "chrome105", "safari15"],
+    target: ["es2020", "chrome80", "safari14"],
+    cssTarget: "chrome80",
     outDir: "dist",
     emptyOutDir: true,
   },

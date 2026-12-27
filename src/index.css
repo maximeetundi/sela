@@ -1,4 +1,21 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  button,
+  [type="button"],
+  [type="reset"],
+  [type="submit"] {
+    -webkit-appearance: button;
+    background-color: transparent;
+    background-image: none;
+  }
+
+  [hidden] {
+    display: none;
+  }
+}
 
 :root,
 [data-theme="dark"] {
@@ -168,7 +185,7 @@ body {
 
 /* Surlignage doux du verset en cours de lecture audio */
 .verse-audio-active {
-  background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+  background-color: var(--accent-soft);
   border-radius: 4px;
   transition: background-color 0.2s ease;
 }
