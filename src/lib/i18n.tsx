@@ -221,7 +221,7 @@ const FR = {
   "ai.allConversations": "Toutes les conversations",
   "ai.noConvFound": "Aucune conversation trouvée.",
   "ai.emptyHistory": "Tes conversations précédentes apparaîtront ici.",
-  "ai.localHistory": "Historique 100 % local • SQLite",
+  "ai.localHistory": "Historique privé",
   "ai.today": "Aujourd'hui",
   "ai.yesterday": "Hier",
   "ai.last7Days": "7 derniers jours",
@@ -776,7 +776,7 @@ const EN: Dict = {
   "ai.allConversations": "All conversations",
   "ai.noConvFound": "No conversations found.",
   "ai.emptyHistory": "Your previous conversations will appear here.",
-  "ai.localHistory": "100% local history • SQLite",
+  "ai.localHistory": "Private history",
   "ai.today": "Today",
   "ai.yesterday": "Yesterday",
   "ai.last7Days": "Last 7 days",
@@ -1713,6 +1713,8 @@ const ES: Dict = {
   "app.compareHeading": "Comparar — {ref}",
   "companion.closePanel": "Cerrar panel",
   "companion.editNoteTip": "Haz clic para abrir y editar",
+
+  "ai.localHistory": "Historial privado",
 };
 
 const PT: Dict = {
@@ -2193,6 +2195,8 @@ const PT: Dict = {
   "app.compareHeading": "Comparar — {ref}",
   "companion.closePanel": "Fechar painel",
   "companion.editNoteTip": "Clique para abrir e editar",
+
+  "ai.localHistory": "Histórico privado",
 };
 
 const DE: Dict = {
@@ -2675,6 +2679,8 @@ const DE: Dict = {
   "app.compareHeading": "Vergleichen — {ref}",
   "companion.closePanel": "Bereich schließen",
   "companion.editNoteTip": "Klicken zum Bearbeiten",
+
+  "ai.localHistory": "Privater Verlauf",
 };
 
 const AR: Dict = {
@@ -3157,6 +3163,8 @@ const AR: Dict = {
   "app.compareHeading": "مقارنة — {ref}",
   "companion.closePanel": "إغلاق اللوحة",
   "companion.editNoteTip": "اضغط للفتح والتعديل في المحرر",
+
+  "ai.localHistory": "سجل خاص",
 };
 
 
@@ -3511,6 +3519,8 @@ const IT: Dict = {
   "app.compareHeading": "Confronta — {ref}",
   "companion.closePanel": "Chiudi pannello",
   "companion.editNoteTip": "Clicca per aprire e modificare",
+
+  "ai.localHistory": "Cronologia privata",
 };
 
 const RU: Dict = {
@@ -3864,6 +3874,8 @@ const RU: Dict = {
   "app.compareHeading": "Сравнить — {ref}",
   "companion.closePanel": "Закрыть панель",
   "companion.editNoteTip": "Нажмите для редактирования",
+
+  "ai.localHistory": "Личная история",
 };
 
 const ZH: Dict = {
@@ -4217,6 +4229,8 @@ const ZH: Dict = {
   "app.compareHeading": "比较 — {ref}",
   "companion.closePanel": "关闭面板",
   "companion.editNoteTip": "点击在编辑器中打开",
+
+  "ai.localHistory": "私人历史记录",
 };
 
 const SW: Dict = {
@@ -4570,6 +4584,8 @@ const SW: Dict = {
   "app.compareHeading": "Linganisha — {ref}",
   "companion.closePanel": "Funga paneli",
   "companion.editNoteTip": "Bofya kufungua na kuhariri",
+
+  "ai.localHistory": "Historia ya faragha",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {
