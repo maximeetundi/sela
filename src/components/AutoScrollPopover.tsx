@@ -105,7 +105,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
       <button
         type="button"
         onClick={onToggleEnabled}
-        className="mb-4 flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-bold transition-transform active:scale-[0.98]"
+        className="mb-4 flex h-11 w-full items-center justify-center gap-2 rounded-full border-0 text-sm font-bold shadow-sm outline-none transition-transform focus:outline-none active:scale-[0.98]"
         style={{
           backgroundColor: enabled ? "var(--accent)" : "var(--inverse-bg-pure)",
           color: enabled ? "#ffffff" : "var(--inverse-fg)",
@@ -202,7 +202,7 @@ export const AutoScrollPopover: React.FC<AutoScrollPopoverProps> = ({
                 style={{
                   backgroundColor: active ? "var(--bg-tile)" : "var(--bg-secondary)",
                   color: active ? "var(--text-primary)" : "var(--text-secondary)",
-                  outline: active ? "1px solid var(--border-strong)" : "none",
+                  border: active ? "1px solid var(--border-strong)" : "1px solid transparent",
                 }}
               >
                 {p.label}

@@ -538,8 +538,8 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header
-      className="sticky top-0 z-30 w-full backdrop-blur-md"
-      style={{ backgroundColor: "color-mix(in srgb, var(--bg-canvas) 92%, transparent)" }}
+      className="sticky top-0 z-30 w-full"
+      style={{ backgroundColor: "var(--bg-canvas)" }}
     >
       {/* Desktop Header (72px) */}
       <div className="hidden h-[72px] items-center justify-between gap-4 px-6 lg:flex xl:px-10">
@@ -1074,7 +1074,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenBooksModal}
-            className="flex h-9 min-w-0 max-w-[140px] items-center gap-1 rounded-full px-3 text-sm font-bold transition-colors hover:opacity-90 sm:max-w-[240px]"
+            className="flex h-9 min-w-0 max-w-[118px] items-center gap-1 rounded-full px-2.5 text-sm font-bold transition-colors hover:opacity-90 sm:max-w-[220px] sm:px-3"
             style={{ backgroundColor: "var(--bg-elevated)", color: "var(--text-primary)" }}
             title="Choisir un livre ou un chapitre"
           >
@@ -1087,7 +1087,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenVersionsModal}
-            className="h-8 rounded-full border px-2.5 text-xs font-bold transition-colors hover:bg-white/10"
+            className="h-7 rounded-full border px-2 text-[11px] font-bold transition-colors hover:bg-white/10 sm:h-8 sm:px-2.5 sm:text-xs"
             style={{ borderColor: "var(--border-control)", color: "var(--text-primary)" }}
             title="Versions & langues"
           >
@@ -1096,7 +1096,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onToggleAudio}
-            className="flex h-8 w-8 items-center justify-center rounded-full border transition-colors"
+            className="flex h-7 w-7 items-center justify-center rounded-full border transition-colors sm:h-8 sm:w-8"
             style={{
               backgroundColor: audioVisible ? "var(--inverse-bg)" : "transparent",
               borderColor: audioVisible ? "var(--inverse-bg)" : "var(--border-control)",
@@ -1105,12 +1105,27 @@ export const TopBar: React.FC<TopBarProps> = ({
             aria-label="Audio"
             title="Lecteur audio"
           >
-            <Headphones className="h-4 w-4" />
+            <Headphones className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleAutoScroll}
+            data-autoscroll-trigger
+            className="flex h-7 w-7 items-center justify-center rounded-full border transition-colors sm:h-8 sm:w-8"
+            style={{
+              backgroundColor: autoScrollEnabled ? "var(--inverse-bg)" : "transparent",
+              borderColor: autoScrollEnabled ? "var(--inverse-bg)" : "var(--border-control)",
+              color: autoScrollEnabled ? "var(--inverse-fg)" : "var(--text-primary)",
+            }}
+            aria-label="Défilement automatique"
+            title={`Défilement automatique : ${autoScrollEnabled ? "actif" : "inactif"}`}
+          >
+            <ChevronsDown className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
           <button
             type="button"
             onClick={onOpenAiStudyChapter}
-            className="flex h-8 w-8 items-center justify-center rounded-full border transition-colors hover:bg-white/10"
+            className="flex h-7 w-7 items-center justify-center rounded-full border transition-colors hover:bg-white/10 sm:h-8 sm:w-8"
             style={{
               borderColor: "var(--border-control)",
               color: "var(--blue)",
@@ -1118,13 +1133,13 @@ export const TopBar: React.FC<TopBarProps> = ({
             aria-label="Étudier ce chapitre avec l'IA"
             title="Étudier ce chapitre entier avec l'IA"
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
           <button
             type="button"
             data-aa-trigger
             onClick={() => setAaOpen((o) => !o)}
-            className="flex h-8 items-center justify-center rounded-full border px-2.5 font-serif-reader text-xs font-bold transition-colors"
+            className="flex h-7 items-center justify-center rounded-full border px-2 font-serif-reader text-[11px] font-bold transition-colors sm:h-8 sm:px-2.5 sm:text-xs"
             style={{
               backgroundColor: aaOpen ? "var(--inverse-bg)" : "transparent",
               borderColor: aaOpen ? "var(--inverse-bg)" : "var(--border-control)",
@@ -1138,7 +1153,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={cycleTheme}
-            className="flex h-8 w-8 items-center justify-center rounded-full border transition-colors hover:bg-white/10"
+            className="flex h-7 w-7 items-center justify-center rounded-full border transition-colors hover:bg-white/10 sm:h-8 sm:w-8"
             style={{
               borderColor: "var(--border-control)",
               color: "var(--text-primary)",
@@ -1147,9 +1162,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             aria-label="Changer le thème"
           >
             {settings.theme === "dark" ? (
-              <Sun className="h-4 w-4" />
+              <Sun className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             ) : (
-              <Moon className="h-4 w-4" />
+              <Moon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             )}
           </button>
         </div>

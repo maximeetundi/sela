@@ -6,11 +6,11 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsDown,
-  Cloud,
   Columns2,
   Globe,
   HardDriveDownload,
   Home,
+  LogIn,
   PanelRight,
   Search,
   Sparkles,
@@ -382,31 +382,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => (cloudSession ? onOpenAiSettings() : (onOpenAuth ?? onOpenAiSettings)())}
-            className={`flex h-9 w-full items-center rounded-xl transition-colors hover:bg-white/10 ${
-              collapsed ? "justify-center px-1" : "justify-between px-3 text-[12px] font-medium"
+            className={`flex h-9 w-full items-center rounded-xl transition-colors hover:opacity-90 ${
+              collapsed ? "justify-center px-1" : "justify-center gap-2 px-3 text-[12px] font-bold"
             }`}
-            style={{ color: cloudSession ? "var(--green)" : "var(--text-nav)" }}
+            style={
+              cloudSession
+                ? { color: "var(--green)", backgroundColor: "var(--green-soft)" }
+                : { color: "var(--inverse-fg)", backgroundColor: "var(--inverse-bg)" }
+            }
             title={
               cloudSession
                 ? `Connecté : ${cloudSession.user.email}`
-                : "Se connecter (e-mail + PIN + OTP)"
+                : "Se connecter"
             }
           >
             {collapsed ? (
               cloudSession ? (
                 <UserCheck className="h-[15px] w-[15px]" />
               ) : (
-                <Cloud className="h-[15px] w-[15px]" />
+                <LogIn className="h-[15px] w-[15px]" />
               )
             ) : (
-              <span className="flex min-w-0 items-center gap-2.5">
+              <span className="flex min-w-0 items-center gap-2">
                 {cloudSession ? (
                   <UserCheck className="h-[15px] w-[15px] shrink-0" />
                 ) : (
-                  <Cloud className="h-[15px] w-[15px] shrink-0" />
+                  <LogIn className="h-[15px] w-[15px] shrink-0" />
                 )}
-                <span className="truncate font-semibold">
-                  {cloudSession ? (cloudSession.user.display_name || "Mon compte") : "Connexion IA"}
+                <span className="truncate">
+                  {cloudSession ? (cloudSession.user.display_name || "Mon compte") : "Se connecter"}
                 </span>
               </span>
             )}
@@ -834,21 +838,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() =>
                   run(() => (cloudSession ? onOpenAiSettings() : (onOpenAuth ?? onOpenAiSettings)()))
                 }
-                className="flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-[12px] font-semibold transition-colors hover:opacity-90"
-                style={{
-                  backgroundColor: cloudSession ? "var(--green-soft)" : "var(--blue-soft)",
-                  color: cloudSession ? "var(--green)" : "var(--blue)",
-                }}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3 text-[13px] font-bold transition-colors hover:opacity-90"
+                style={
+                  cloudSession
+                    ? {
+                        backgroundColor: "var(--green-soft)",
+                        color: "var(--green)",
+                      }
+                    : {
+                        backgroundColor: "var(--inverse-bg)",
+                        color: "var(--inverse-fg)",
+                      }
+                }
               >
                 {cloudSession ? (
                   <UserCheck className="h-4 w-4 shrink-0" />
                 ) : (
-                  <Cloud className="h-4 w-4 shrink-0" />
+                  <LogIn className="h-4 w-4 shrink-0" />
                 )}
                 <span className="truncate">
                   {cloudSession
-                    ? `${cloudSession.user.display_name || cloudSession.user.email} • Synchro`
-                    : "Se connecter (IA & synchro)"}
+                    ? (cloudSession.user.display_name || cloudSession.user.email)
+                    : "Se connecter"}
                 </span>
               </button>
               <button
