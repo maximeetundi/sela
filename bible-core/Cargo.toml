@@ -16,6 +16,10 @@ path = "src/bin/bible-seed.rs"
 name = "bible-server"
 path = "src/bin/bible-server.rs"
 
+[[bin]]
+name = "sela-desktop"
+path = "src/bin/sela-desktop.rs"
+
 [dependencies]
 anyhow = "1"
 axum = "0.8"
