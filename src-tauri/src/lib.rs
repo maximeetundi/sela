@@ -201,17 +201,23 @@ fn save_preferences(
 }
 
 #[tauri::command]
-fn get_audio_stats(state: State<'_, DesktopState>) -> Result<AudioStatsResponse, String> {
-    state.db.get_audio_stats().map_err(|e| e.to_string())
+fn get_audio_stats(
+    state: State<'_, DesktopState>,
+    version_id: Option<String>,
+) -> Result<AudioStatsResponse, String> {
+    let vid = version_id.unwrap_or_else(|| "ls1910".to_string());
+    bible_core::audio::get_audio_stats_for_version(&state.db, &vid).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn download_chapter_audio(
     state: State<'_, DesktopState>,
+    version_id: Option<String>,
     book_nr: u32,
     chapter: u32,
 ) -> Result<DownloadChapterResult, String> {
-    let (_, size_bytes) = download_chapter(&state.db, book_nr, chapter)
+    let vid = version_id.unwrap_or_else(|| "ls1910".to_string());
+    let (_, size_bytes) = bible_core::audio::download_chapter_for_version(&state.db, &vid, book_nr, chapter)
         .await
         .map_err(|e| e.to_string())?;
     Ok(DownloadChapterResult {
@@ -225,10 +231,17 @@ async fn download_chapter_audio(
 #[tauri::command]
 fn download_books_audio(
     state: State<'_, DesktopState>,
+    version_id: Option<String>,
     book_nrs: Vec<u32>,
 ) -> Result<DownloadBatchResult, String> {
-    let total = start_batch_download(state.db.clone(), state.downloads.clone(), book_nrs)
-        .map_err(|e| e.to_string())?;
+    let vid = version_id.unwrap_or_else(|| "ls1910".to_string());
+    let total = bible_core::audio::start_batch_download_for_version(
+        state.db.clone(),
+        state.downloads.clone(),
+        vid,
+        book_nrs,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(DownloadBatchResult {
         started: true,
         total,
@@ -253,9 +266,12 @@ fn get_download_progress(state: State<'_, DesktopState>) -> Result<DownloadState
 #[tauri::command]
 fn delete_book_audio(
     state: State<'_, DesktopState>,
+    version_id: Option<String>,
     book_nr: u32,
 ) -> Result<RemovedResult, String> {
-    let removed = bible_core::audio::delete_book_audio(&state.db, book_nr).map_err(|e| e.to_string())?;
+    let vid = version_id.unwrap_or_else(|| "ls1910".to_string());
+    let removed = bible_core::audio::delete_book_audio_for_version(&state.db, &vid, book_nr)
+        .map_err(|e| e.to_string())?;
     Ok(RemovedResult { removed })
 }
 

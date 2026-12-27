@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Download,
-  FolderInput,
   HardDrive,
   HardDriveDownload,
   Loader2,
@@ -11,11 +10,12 @@ import {
   Wifi,
   X,
 } from "lucide-react";
-import { api, formatBytes } from "../lib/api";
+import { api, formatBytes, hasServerAudio, SERVER_AUDIO_VERSIONS } from "../lib/api";
 import { AudioMode, AudioStatsResponse, DownloadState } from "../lib/types";
 
 interface OfflineManagerModalProps {
   open: boolean;
+  defaultVersionId?: string;
   audioMode: AudioMode;
   onChangeAudioMode: (mode: AudioMode) => void;
   onAudioChanged: () => void;
@@ -24,23 +24,26 @@ interface OfflineManagerModalProps {
 
 export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
   open,
+  defaultVersionId = "ls1910",
   audioMode,
   onChangeAudioMode,
   onAudioChanged,
   onClose,
 }) => {
+  const [selectedVersionId, setSelectedVersionId] = useState<string>(
+    hasServerAudio(defaultVersionId) ? defaultVersionId : "ls1910",
+  );
   const [stats, setStats] = useState<AudioStatsResponse | null>(null);
   const [progress, setProgress] = useState<DownloadState | null>(null);
   const [tab, setTab] = useState<"NT" | "AT">("NT");
-  const [folderPath, setFolderPath] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
 
-  const loadStats = async () => {
+  const loadStats = async (vid = selectedVersionId) => {
     try {
-      const s = await api.getAudioStats();
+      const s = await api.getAudioStats(vid);
       setStats(s);
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : "Erreur de chargement");
@@ -49,12 +52,20 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    const nextVid = hasServerAudio(defaultVersionId) ? defaultVersionId : "ls1910";
+    setSelectedVersionId(nextVid);
     setErrorMsg(null);
     setStatusMsg(null);
     setConfirmClearAll(false);
-    loadStats();
+    loadStats(nextVid);
     api.getDownloadProgress().then(setProgress).catch(() => {});
-  }, [open]);
+  }, [open, defaultVersionId]);
+
+  useEffect(() => {
+    if (!open) return;
+    setConfirmClearAll(false);
+    loadStats(selectedVersionId);
+  }, [open, selectedVersionId]);
 
   useEffect(() => {
     if (!open) return;
@@ -71,7 +82,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
       try {
         const p = await api.getDownloadProgress();
         setProgress(p);
-        await loadStats();
+        await loadStats(selectedVersionId);
         if (!p.active) {
           onAudioChanged();
         }
@@ -80,7 +91,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
       }
     }, 900);
     return () => window.clearInterval(timer);
-  }, [open, progress?.active, onAudioChanged]);
+  }, [open, progress?.active, selectedVersionId, onAudioChanged]);
 
   if (!open) return null;
 
@@ -88,7 +99,7 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      await api.downloadBooksAudio(bookNrs);
+      await api.downloadBooksAudio(bookNrs, selectedVersionId);
       const p = await api.getDownloadProgress();
       setProgress(p);
       setStatusMsg(`Téléchargement lancé : ${label}`);
@@ -108,9 +119,9 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
 
   const handleDeleteBook = async (bookNr: number, name: string) => {
     try {
-      await api.deleteBookAudio(bookNr);
+      await api.deleteBookAudio(bookNr, selectedVersionId);
       setStatusMsg(`Audios locaux supprimés pour ${name}.`);
-      await loadStats();
+      await loadStats(selectedVersionId);
       onAudioChanged();
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : "Erreur suppression");
@@ -128,32 +139,16 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
     try {
       const booksWithAudio = stats.books.filter((b) => b.downloaded_chapters > 0);
       for (const b of booksWithAudio) {
-        await api.deleteBookAudio(b.book_nr);
+        await api.deleteBookAudio(b.book_nr, selectedVersionId);
       }
       setConfirmClearAll(false);
       setStatusMsg("Tous les fichiers audio locaux ont été supprimés pour libérer la mémoire.");
-      await loadStats();
+      await loadStats(selectedVersionId);
       onAudioChanged();
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : "Erreur lors de la suppression globale");
     } finally {
       setClearingAll(false);
-    }
-  };
-
-  const handleImportFolder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!folderPath.trim()) return;
-    setErrorMsg(null);
-    setStatusMsg(null);
-    try {
-      const res = await api.importAudioFolder(folderPath.trim());
-      setStatusMsg(`${res.imported} fichier(s) MP3 importé(s) avec succès.`);
-      setFolderPath("");
-      await loadStats();
-      onAudioChanged();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Erreur lors de l'import");
     }
   };
 
@@ -250,6 +245,35 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
                   Télécharge les chapitres en local pour écouter sans internet
                 </span>
               </button>
+            </div>
+
+            <div className="pt-2">
+              <div
+                className="mb-1.5 text-[11px] font-bold uppercase tracking-wider"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Version audio sur le serveur (4 gratuites)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {SERVER_AUDIO_VERSIONS.map((v) => {
+                  const active = selectedVersionId === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setSelectedVersionId(v.id)}
+                      className="rounded-full border px-3 py-1.5 text-xs font-bold transition-colors"
+                      style={{
+                        backgroundColor: active ? "var(--inverse-bg)" : "var(--bg-elevated)",
+                        borderColor: active ? "var(--inverse-bg)" : "var(--border-subtle)",
+                        color: active ? "var(--inverse-fg)" : "var(--text-primary)",
+                      }}
+                    >
+                      {v.short} ({v.language.toUpperCase()})
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -391,38 +415,6 @@ export const OfflineManagerModal: React.FC<OfflineManagerModalProps> = ({
               {errorMsg}
             </div>
           )}
-
-          {/* Import de dossier MP3 local */}
-          <form onSubmit={handleImportFolder} className="flex flex-col gap-2 sm:flex-row">
-            <div
-              className="flex flex-1 items-center gap-2 rounded-xl border px-3 py-2"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <FolderInput className="h-4 w-4 shrink-0" style={{ color: "var(--text-muted)" }} />
-              <input
-                type="text"
-                value={folderPath}
-                onChange={(e) => setFolderPath(e.target.value)}
-                placeholder="Importer un dossier MP3 local (ex. /home/max/audio-bible)"
-                className="w-full bg-transparent text-xs outline-none sm:text-sm"
-                style={{ color: "var(--text-primary)" }}
-              />
-            </div>
-            <button
-              type="submit"
-              className="rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            >
-              Importer
-            </button>
-          </form>
 
           {/* Onglets AT / NT */}
           <div

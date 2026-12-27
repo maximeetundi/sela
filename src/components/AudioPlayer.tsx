@@ -16,7 +16,14 @@ import {
   Wifi,
   X,
 } from "lucide-react";
-import { api, formatTime, getAudioStreamUrl, isWebRuntime } from "../lib/api";
+import {
+  api,
+  formatTime,
+  getAudioStreamUrl,
+  getAudioVersionLabel,
+  hasServerAudio,
+  isWebRuntime,
+} from "../lib/api";
 import {
   getActiveVerseAtTime,
   getVerseSeekTime,
@@ -104,7 +111,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const lastSeekSeqRef = useRef<number>(0);
   const lastActiveVerseRef = useRef<number | null>(null);
 
-  const trackKey = `${bookNr}:${chapter}`;
+  const trackKey = `${currentVersionId}:${bookNr}:${chapter}`;
   const srcUrl = trackSrc?.key === trackKey ? trackSrc.url : "";
 
   const verseTimings = useMemo(
@@ -164,7 +171,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       return;
     }
 
-    getAudioStreamUrl(bookNr, chapter, {
+    getAudioStreamUrl(currentVersionId, bookNr, chapter, {
       downloaded: Boolean(audio.downloaded),
       audioMode,
     }).then((url) => {
@@ -179,7 +186,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [visible, bookNr, chapter, trackKey, audio?.downloaded, audioMode]);
+  }, [visible, currentVersionId, bookNr, chapter, trackKey, audio?.downloaded, audioMode]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = playbackRate;
@@ -258,7 +265,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     const savedTime = audioRef.current?.currentTime ?? 0;
     const wasPlaying = audioRef.current ? !audioRef.current.paused : false;
     try {
-      await api.downloadChapterAudio(bookNr, chapter);
+      await api.downloadChapterAudio(bookNr, chapter, currentVersionId);
       onChapterDownloaded();
       window.setTimeout(() => {
         const el = audioRef.current;
@@ -274,7 +281,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
   };
 
-  const isSupportedAudioVersion = currentVersionId === "ls1910";
+  const isSupportedAudioVersion = hasServerAudio(currentVersionId);
 
   useEffect(() => {
     if (!isSupportedAudioVersion) {
@@ -549,7 +556,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         <div className="flex flex-1 flex-col items-center justify-center gap-1.5 min-w-0">
           <div className="hidden text-center sm:block">
             <div className="text-[13px] font-bold leading-tight" style={{ color: "var(--text-primary)" }}>
-              Bible Louis Segond 1910 — {bookName} {chapter}
+              {getAudioVersionLabel(currentVersionId)} — {bookName} {chapter}
             </div>
             <div className="text-[11px] leading-tight" style={{ color: "var(--text-muted)" }}>
               {audio

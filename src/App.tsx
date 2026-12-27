@@ -22,7 +22,7 @@ import { TopBar } from "./components/TopBar";
 import { VersionsModal } from "./components/VersionsModal";
 import { useAutoScroll } from "./hooks/useAutoScroll";
 import { AiConfig, DEFAULT_AI_CONFIG, parseAiConfig } from "./lib/ai";
-import { api, isWebRuntime } from "./lib/api";
+import { api, hasServerAudio, isWebRuntime, SERVER_AUDIO_VERSIONS } from "./lib/api";
 import {
   cloudApi,
   CloudQuota,
@@ -737,7 +737,7 @@ export default function App() {
       setFlashVerse(vNr ?? null);
       if (vNr) window.setTimeout(() => setFlashVerse(null), 2600);
       else window.scrollTo({ top: 0, behavior: "smooth" });
-      if (autoPlay && currentVersion === "ls1910") {
+      if (autoPlay && hasServerAudio(currentVersion)) {
         userDisabledAutoScrollInAudioRef.current = false;
         setAudioVisible(true);
         setAudioMinimized(false);
@@ -1170,9 +1170,9 @@ export default function App() {
     autoStartedByAudioRef.current = false;
   }, [audioPlaying]);
 
-  // Ferme automatiquement le lecteur audio FR si l'utilisateur passe sur une autre version/langue
+  // Ferme automatiquement le lecteur audio si l'utilisateur passe sur une version sans audio serveur
   useEffect(() => {
-    if (audioVisible && currentVersion !== "ls1910") {
+    if (audioVisible && !hasServerAudio(currentVersion)) {
       setAudioVisible(false);
       setAudioMinimized(false);
       setAudioPlaying(false);
@@ -1266,7 +1266,7 @@ export default function App() {
         const nextParallel = parallelVersions.map((id) => (id === nextId ? currentVersion : id));
         setParallelVersions(persistParallelVersions(nextParallel, nextId));
       }
-      if (nextId !== "ls1910" && audioVisible) {
+      if (!hasServerAudio(nextId) && audioVisible) {
         setAudioVisible(false);
         setAudioMinimized(false);
       }
@@ -1378,7 +1378,7 @@ export default function App() {
 
   const handlePlayFromVerse = useCallback(
     (verseNum: number) => {
-      if (currentVersion !== "ls1910") {
+      if (!hasServerAudio(currentVersion)) {
         openAudioPromptForCurrent("unavailable", verseNum);
         return;
       }
@@ -1399,7 +1399,7 @@ export default function App() {
 
   const handleToggleAudioHeader = useCallback(() => {
     if (!audioVisible) {
-      if (currentVersion !== "ls1910") {
+      if (!hasServerAudio(currentVersion)) {
         openAudioPromptForCurrent("unavailable");
         return;
       }
@@ -1434,12 +1434,12 @@ export default function App() {
 
   const handleDownloadChapterAndPlay = useCallback(
     async (bNr: number, chNr: number, startVerse?: number) => {
-      await api.downloadChapterAudio(bNr, chNr);
+      await api.downloadChapterAudio(bNr, chNr, currentVersion);
       handleAudioChanged();
       setAudioPromptState(null);
       startAudioPlaybackNow(startVerse);
     },
-    [handleAudioChanged, startAudioPlaybackNow],
+    [currentVersion, handleAudioChanged, startAudioPlaybackNow],
   );
 
   const handleStreamAnyway = useCallback(
@@ -1459,14 +1459,25 @@ export default function App() {
     [updateSettings, startAudioPlaybackNow],
   );
 
-  const handleSwitchToLsgAndPlay = useCallback(
-    (startVerse?: number) => {
+  const handleSwitchToAudioVersion = useCallback(
+    (versionId: string, startVerse?: number) => {
       setAudioPromptState(null);
-      handleChangePrimaryVersion("ls1910");
+      handleChangePrimaryVersion(versionId);
       startAudioPlaybackNow(startVerse);
     },
     [handleChangePrimaryVersion, startAudioPlaybackNow],
   );
+
+  const availableAudioVersions = useMemo(() => {
+    return SERVER_AUDIO_VERSIONS.filter((sv) => versions.some((v) => v.id === sv.id))
+      .map((sv) => ({
+        id: sv.id,
+        label: `${sv.short} (${sv.language.toUpperCase()})`,
+        lang: sv.language,
+      }))
+      .sort((a, b) => (a.lang === uiLanguage ? -1 : b.lang === uiLanguage ? 1 : 0))
+      .map(({ id, label }) => ({ id, label }));
+  }, [versions, uiLanguage]);
 
   const audioBarExpanded = audioVisible && !audioMinimized;
 
@@ -1795,7 +1806,10 @@ export default function App() {
         chapter={chapterNr}
         currentVersionId={currentVersion}
         currentVersionShort={activeVersionShort}
-        onSwitchToAudioVersion={() => handleChangePrimaryVersion("ls1910")}
+        onSwitchToAudioVersion={() => {
+          const fallback = availableAudioVersions[0]?.id ?? "ls1910";
+          handleChangePrimaryVersion(fallback);
+        }}
         verses={chapter?.verses ?? []}
         verseTimestamps={chapter?.verse_timestamps ?? []}
         audio={chapter?.audio ?? null}
@@ -1931,6 +1945,7 @@ export default function App() {
 
       <OfflineManagerModal
         open={offlineOpen}
+        defaultVersionId={currentVersion}
         audioMode={settings.audioMode}
         onChangeAudioMode={(audioMode) => updateSettings({ audioMode })}
         onAudioChanged={handleAudioChanged}
@@ -1977,11 +1992,11 @@ export default function App() {
 
       <AudioPromptModal
         state={audioPromptState}
-        hasLsg1910={versions.some((v) => v.id === "ls1910")}
+        availableAudioVersions={availableAudioVersions}
         onDownloadAndPlay={handleDownloadChapterAndPlay}
         onStreamNow={handleStreamAnyway}
         onSwitchToOnlineAndPlay={handleSwitchToOnlineAndPlay}
-        onSwitchToLsgAndPlay={handleSwitchToLsgAndPlay}
+        onSwitchToAudioVersion={handleSwitchToAudioVersion}
         onOpenOfflineManager={() => setOfflineOpen(true)}
         onClose={() => setAudioPromptState(null)}
       />

@@ -208,6 +208,23 @@ async function httpJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 let cachedAudioBaseUrl: string | null = null;
 
+export const SERVER_AUDIO_VERSIONS = [
+  { id: "ls1910", short: "LSG 1910", label: "Louis Segond 1910", language: "fr" },
+  { id: "kjv", short: "KJV", label: "King James Version", language: "en" },
+  { id: "web", short: "WEB", label: "World English Bible", language: "en" },
+  { id: "valera", short: "RV 1909", label: "Reina-Valera 1909", language: "es" },
+] as const;
+
+export function hasServerAudio(versionId: string): boolean {
+  const norm = (versionId || "").trim().toLowerCase();
+  return SERVER_AUDIO_VERSIONS.some((v) => v.id === norm);
+}
+
+export function getAudioVersionLabel(versionId: string): string {
+  const norm = (versionId || "").trim().toLowerCase();
+  return SERVER_AUDIO_VERSIONS.find((v) => v.id === norm)?.label ?? versionId.toUpperCase();
+}
+
 function getAudioServerBaseUrl(): string {
   try {
     const saved =
@@ -220,23 +237,25 @@ function getAudioServerBaseUrl(): string {
 }
 
 export async function getAudioStreamUrl(
+  versionId: string,
   bookNr: number,
   chapter: number,
   options?: { downloaded?: boolean; audioMode?: "online" | "offline" },
 ): Promise<string> {
+  const vid = encodeURIComponent((versionId || "ls1910").trim().toLowerCase());
   if (isWebRuntime()) {
-    return `/api/audio/stream/${bookNr}/${chapter}`;
+    return `/api/audio/stream/${vid}/${bookNr}/${chapter}`;
   }
   if (options?.downloaded === true) {
     if (isTauriRuntime()) {
       if (!cachedAudioBaseUrl) {
         cachedAudioBaseUrl = await tauriInvoke<string>("get_audio_base_url");
       }
-      return `${cachedAudioBaseUrl}/api/audio/stream/${bookNr}/${chapter}`;
+      return `${cachedAudioBaseUrl}/api/audio/stream/${vid}/${bookNr}/${chapter}`;
     }
-    return `/api/audio/stream/${bookNr}/${chapter}`;
+    return `/api/audio/stream/${vid}/${bookNr}/${chapter}`;
   }
-  return `${getAudioServerBaseUrl()}/api/audio/stream/${bookNr}/${chapter}`;
+  return `${getAudioServerBaseUrl()}/api/audio/stream/${vid}/${bookNr}/${chapter}`;
 }
 
 export const api = {
@@ -403,30 +422,36 @@ export const api = {
         });
   },
 
-  getAudioStats(): Promise<AudioStatsResponse> {
-    return isTauriRuntime() ? tauriInvoke("get_audio_stats") : httpJson("/api/audio/stats");
+  getAudioStats(versionId = "ls1910"): Promise<AudioStatsResponse> {
+    return isTauriRuntime()
+      ? tauriInvoke("get_audio_stats", { versionId })
+      : httpJson(`/api/audio/stats?version=${encodeURIComponent(versionId)}`);
   },
 
   downloadChapterAudio(
     bookNr: number,
     chapter: number,
+    versionId = "ls1910",
   ): Promise<{ book_nr: number; chapter: number; downloaded: boolean; size_bytes: number }> {
     if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
-      ? tauriInvoke("download_chapter_audio", { bookNr, chapter })
+      ? tauriInvoke("download_chapter_audio", { versionId, bookNr, chapter })
       : httpJson("/api/audio/download/chapter", {
           method: "POST",
-          body: JSON.stringify({ book_nr: bookNr, chapter }),
+          body: JSON.stringify({ version_id: versionId, book_nr: bookNr, chapter }),
         });
   },
 
-  downloadBooksAudio(bookNrs: number[]): Promise<{ started: boolean; total: number }> {
+  downloadBooksAudio(
+    bookNrs: number[],
+    versionId = "ls1910",
+  ): Promise<{ started: boolean; total: number }> {
     if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
-      ? tauriInvoke("download_books_audio", { bookNrs })
+      ? tauriInvoke("download_books_audio", { versionId, bookNrs })
       : httpJson("/api/audio/download/books", {
           method: "POST",
-          body: JSON.stringify({ book_nrs: bookNrs }),
+          body: JSON.stringify({ version_id: versionId, book_nrs: bookNrs }),
         });
   },
 
@@ -455,20 +480,12 @@ export const api = {
       : httpJson("/api/audio/download/progress");
   },
 
-  deleteBookAudio(bookNr: number): Promise<{ removed: number }> {
+  deleteBookAudio(bookNr: number, versionId = "ls1910"): Promise<{ removed: number }> {
     if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()
-      ? tauriInvoke("delete_book_audio", { bookNr })
-      : httpJson(`/api/audio/book/${bookNr}`, { method: "DELETE" });
-  },
-
-  importAudioFolder(folderPath: string): Promise<{ imported: number }> {
-    if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
-    return isTauriRuntime()
-      ? tauriInvoke("import_audio_folder", { folderPath })
-      : httpJson("/api/audio/import-folder", {
-          method: "POST",
-          body: JSON.stringify({ folder_path: folderPath }),
+      ? tauriInvoke("delete_book_audio", { versionId, bookNr })
+      : httpJson(`/api/audio/book/${bookNr}?version=${encodeURIComponent(versionId)}`, {
+          method: "DELETE",
         });
   },
 

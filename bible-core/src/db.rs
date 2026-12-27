@@ -523,7 +523,37 @@ impl Database {
         drop(stmt);
         drop(conn);
 
-        let audio = self.get_audio_info(book_nr, chapter)?;
+        let audio = if version_id == "ls1910" {
+            self.get_audio_info(book_nr, chapter)?
+        } else if crate::audio::find_server_audio_version(version_id).is_some() {
+            let p = self
+                .data_dir
+                .join("audio")
+                .join(version_id)
+                .join(format!("{book_nr:02}_{chapter:03}.mp3"));
+            let (downloaded, size_bytes) = std::fs::metadata(&p)
+                .ok()
+                .filter(|m| m.is_file() && m.len() > 10_240)
+                .map(|m| (true, m.len()))
+                .unwrap_or((false, 0));
+            Some(AudioInfo {
+                book_nr,
+                chapter,
+                filename: format!("{version_id}/{book_nr:02}_{chapter:03}.mp3"),
+                remote_url: format!(
+                    "{}/api/audio/stream/{}/{}/{}",
+                    crate::audio::sela_audio_base_url(),
+                    version_id,
+                    book_nr,
+                    chapter
+                ),
+                downloaded,
+                size_bytes,
+                stream_path: format!("/api/audio/stream/{}/{}/{}", version_id, book_nr, chapter),
+            })
+        } else {
+            None
+        };
 
         Ok(ChapterResponse {
             version_id: version_id.to_string(),

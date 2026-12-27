@@ -1,5 +1,9 @@
 use crate::ai::{run_ai_study, test_ai_connection};
-use crate::audio::{delete_book_audio, download_chapter, new_download_state, start_batch_download};
+use crate::audio::{
+    delete_book_audio_for_version, download_chapter_for_version, get_audio_stats_for_version,
+    is_valid_audio_version_id, list_available_audio_versions, local_audio_path_for_version,
+    new_download_state, start_batch_download_for_version,
+};
 use crate::db::Database;
 use crate::importer::{
     builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder, install_catalog_version,
@@ -50,6 +54,8 @@ struct SearchQuery {
 
 #[derive(Debug, Deserialize)]
 struct DownloadChapterBody {
+    #[serde(default)]
+    version_id: Option<String>,
     book_nr: u32,
     chapter: u32,
 }
@@ -57,7 +63,14 @@ struct DownloadChapterBody {
 #[derive(Debug, Deserialize)]
 struct DownloadBooksBody {
     #[serde(default)]
+    version_id: Option<String>,
+    #[serde(default)]
     book_nrs: Vec<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AudioVersionQuery {
+    version: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -263,10 +276,18 @@ async fn handle_set_preferences(
     }
 }
 
-async fn handle_audio_stats(State(state): State<AppState>) -> Response {
-    match state.db.get_audio_stats() {
+async fn handle_audio_versions(State(state): State<AppState>) -> Response {
+    Json(list_available_audio_versions(&state.db)).into_response()
+}
+
+async fn handle_audio_stats(
+    State(state): State<AppState>,
+    Query(q): Query<AudioVersionQuery>,
+) -> Response {
+    let version = q.version.unwrap_or_else(|| "ls1910".to_string());
+    match get_audio_stats_for_version(&state.db, &version) {
         Ok(stats) => Json(stats).into_response(),
-        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+        Err(e) => api_error(StatusCode::BAD_REQUEST, e),
     }
 }
 
@@ -274,8 +295,10 @@ async fn handle_download_chapter(
     State(state): State<AppState>,
     Json(body): Json<DownloadChapterBody>,
 ) -> Response {
-    match download_chapter(&state.db, body.book_nr, body.chapter).await {
+    let version = body.version_id.unwrap_or_else(|| "ls1910".to_string());
+    match download_chapter_for_version(&state.db, &version, body.book_nr, body.chapter).await {
         Ok((_path, size_bytes)) => Json(json!({
+            "version_id": version,
             "book_nr": body.book_nr,
             "chapter": body.chapter,
             "downloaded": true,
@@ -290,7 +313,13 @@ async fn handle_download_books(
     State(state): State<AppState>,
     Json(body): Json<DownloadBooksBody>,
 ) -> Response {
-    match start_batch_download(state.db.clone(), state.downloads.clone(), body.book_nrs) {
+    let version = body.version_id.unwrap_or_else(|| "ls1910".to_string());
+    match start_batch_download_for_version(
+        state.db.clone(),
+        state.downloads.clone(),
+        version,
+        body.book_nrs,
+    ) {
         Ok(total) => Json(json!({ "started": true, "total": total })).into_response(),
         Err(e) => api_error(StatusCode::CONFLICT, e),
     }
@@ -310,8 +339,10 @@ async fn handle_download_progress(State(state): State<AppState>) -> Response {
 async fn handle_delete_book_audio(
     State(state): State<AppState>,
     Path(book_nr): Path<u32>,
+    Query(q): Query<AudioVersionQuery>,
 ) -> Response {
-    match delete_book_audio(&state.db, book_nr) {
+    let version = q.version.unwrap_or_else(|| "ls1910".to_string());
+    match delete_book_audio_for_version(&state.db, &version, book_nr) {
         Ok(removed) => Json(json!({ "removed": removed })).into_response(),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
@@ -329,33 +360,58 @@ async fn handle_import_folder(
 }
 
 /// Sert un MP3 local avec support HTTP Range (206 Partial Content),
-/// ou redirige vers l'URL distante Archive.org si non encore téléchargé.
+/// ou redirige vers le serveur Sela si non encore téléchargé en local.
 async fn handle_audio_stream(
     State(state): State<AppState>,
     Path((book_nr, chapter)): Path<(u32, u32)>,
     headers: HeaderMap,
 ) -> Response {
-    let info = match state.db.get_audio_info(book_nr, chapter) {
-        Ok(Some(i)) => i,
-        Ok(None) => return api_error(StatusCode::NOT_FOUND, "Piste audio introuvable"),
-        Err(e) => return api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
-    };
+    handle_audio_stream_inner(state, "ls1910".to_string(), book_nr, chapter, headers).await
+}
 
-    let local_path = state.db.data_dir.join("audio").join(&info.filename);
-    if !info.downloaded || !local_path.is_file() {
-        if std::env::var("SELA_AUDIO_ORIGIN").ok().as_deref() == Some("1") {
-            return Redirect::temporary(&info.remote_url).into_response();
-        }
-        let vps_url = format!(
-            "{}/api/audio/stream/{}/{}",
-            crate::audio::sela_audio_base_url(),
-            book_nr,
-            chapter
-        );
-        return Redirect::temporary(&vps_url).into_response();
+async fn handle_audio_stream_version(
+    State(state): State<AppState>,
+    Path((version_id, book_nr, chapter)): Path<(String, u32, u32)>,
+    headers: HeaderMap,
+) -> Response {
+    handle_audio_stream_inner(state, version_id, book_nr, chapter, headers).await
+}
+
+async fn handle_audio_stream_inner(
+    state: AppState,
+    version_id: String,
+    book_nr: u32,
+    chapter: u32,
+    headers: HeaderMap,
+) -> Response {
+    let vid = version_id.trim().to_ascii_lowercase();
+    if !is_valid_audio_version_id(&vid) {
+        return api_error(StatusCode::BAD_REQUEST, "Version audio invalide");
     }
 
-    serve_mp3_with_range(&local_path, &headers)
+    if let Some(local_path) = local_audio_path_for_version(&state.db, &vid, book_nr, chapter) {
+        if std::fs::metadata(&local_path).map(|m| m.len() > 10_240).unwrap_or(false) {
+            return serve_mp3_with_range(&local_path, &headers);
+        }
+    }
+
+    if std::env::var("SELA_AUDIO_ORIGIN").ok().as_deref() == Some("1") {
+        if vid == "ls1910" {
+            if let Ok(Some(info)) = state.db.get_audio_info(book_nr, chapter) {
+                return Redirect::temporary(&info.remote_url).into_response();
+            }
+        }
+        return api_error(StatusCode::NOT_FOUND, "Audio non disponible pour cette version");
+    }
+
+    let vps_url = format!(
+        "{}/api/audio/stream/{}/{}/{}",
+        crate::audio::sela_audio_base_url(),
+        vid,
+        book_nr,
+        chapter
+    );
+    Redirect::temporary(&vps_url).into_response()
 }
 
 pub fn serve_mp3_with_range(path: &std::path::Path, headers: &HeaderMap) -> Response {
@@ -542,7 +598,9 @@ pub fn build_public_web_bible_router(db: Database) -> Router {
         .route("/api/cross-references", get(handle_cross_references))
         .route("/api/chapter-cross-references", get(handle_chapter_cross_references))
         .route("/api/verses/batch", post(handle_verses_batch))
+        .route("/api/audio/versions", get(handle_audio_versions))
         .route("/api/audio/stats", get(handle_audio_stats))
+        .route("/api/audio/stream/{version_id}/{book_nr}/{chapter}", get(handle_audio_stream_version))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
         .with_state(state)
 }
@@ -581,6 +639,7 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
         .route("/api/bookmarks", get(handle_list_bookmarks).post(handle_save_bookmark))
         .route("/api/bookmarks/{id}", delete(handle_delete_bookmark))
         .route("/api/preferences", get(handle_get_preferences).post(handle_set_preferences))
+        .route("/api/audio/versions", get(handle_audio_versions))
         .route("/api/audio/stats", get(handle_audio_stats))
         .route("/api/audio/download/chapter", post(handle_download_chapter))
         .route("/api/audio/download/books", post(handle_download_books))
@@ -601,6 +660,7 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
             get(handle_list_ai_projects).post(handle_save_ai_project),
         )
         .route("/api/ai/projects/{id}", delete(handle_delete_ai_project))
+        .route("/api/audio/stream/{version_id}/{book_nr}/{chapter}", get(handle_audio_stream_version))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
         .with_state(state)
         .layer(cors);
@@ -641,6 +701,7 @@ pub async fn spawn_audio_server(db: Database) -> anyhow::Result<u16> {
         .allow_methods(Any)
         .allow_headers(Any);
     let app = Router::new()
+        .route("/api/audio/stream/{version_id}/{book_nr}/{chapter}", get(handle_audio_stream_version))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
         .with_state(state)
         .layer(cors);

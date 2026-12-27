@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Download, FolderInput, Headphones, Loader2, Play, VolumeX, X } from "lucide-react";
+import { Download, Headphones, Loader2, Play, VolumeX, X } from "lucide-react";
 import { isWebRuntime } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 
@@ -16,22 +16,22 @@ export interface AudioPromptState {
 
 interface AudioPromptModalProps {
   state: AudioPromptState | null;
-  hasLsg1910: boolean;
+  availableAudioVersions: Array<{ id: string; label: string }>;
   onDownloadAndPlay: (bookNr: number, chapter: number, startVerse?: number) => Promise<void>;
   onStreamNow: (startVerse?: number) => void;
   onSwitchToOnlineAndPlay?: (startVerse?: number) => void;
-  onSwitchToLsgAndPlay: (startVerse?: number) => void;
+  onSwitchToAudioVersion: (versionId: string, startVerse?: number) => void;
   onOpenOfflineManager: () => void;
   onClose: () => void;
 }
 
 export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
   state,
-  hasLsg1910,
+  availableAudioVersions,
   onDownloadAndPlay,
   onStreamNow,
   onSwitchToOnlineAndPlay,
-  onSwitchToLsgAndPlay,
+  onSwitchToAudioVersion,
   onOpenOfflineManager,
   onClose,
 }) => {
@@ -146,13 +146,9 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
                   ref: refLabel,
                   version: state.versionShort,
                 })
-              : isWeb
-                ? `L'audio n'est pas encore disponible pour le moment pour la version ${
-                    state.versionName || state.versionShort
-                  }.`
-                : t("audioPrompt.unavailableDesc", {
-                    versionName: state.versionName || state.versionShort,
-                  })}
+              : `L'audio n'est pas encore disponible sur le serveur pour la version ${
+                  state.versionName || state.versionShort
+                }.`}
           </p>
 
           {error && (
@@ -203,7 +199,7 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
                   color: "var(--text-primary)",
                 }}
               >
-                <FolderInput className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5" />
                 <span>{t("audioPrompt.openOfflineManager")}</span>
               </button>
 
@@ -220,38 +216,21 @@ export const AudioPromptModal: React.FC<AudioPromptModalProps> = ({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {!isWeb && (
+              {availableAudioVersions.slice(0, 4).map((v) => (
                 <button
+                  key={v.id}
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenOfflineManager();
-                  }}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-opacity hover:opacity-90"
-                  style={{
-                    backgroundColor: "var(--inverse-bg)",
-                    color: "var(--inverse-fg)",
-                  }}
-                >
-                  <FolderInput className="h-4 w-4" />
-                  <span>{t("audioPrompt.importLocal")}</span>
-                </button>
-              )}
-
-              {hasLsg1910 && (
-                <button
-                  type="button"
-                  onClick={() => onSwitchToLsgAndPlay(state.startVerse)}
+                  onClick={() => onSwitchToAudioVersion(v.id, state.startVerse)}
                   className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition-colors hover:bg-white/10"
                   style={{
                     borderColor: "var(--border-subtle)",
                     color: "var(--blue)",
                   }}
                 >
-                  <Headphones className="h-3.5 w-3.5" />
-                  <span>{t("audioPrompt.switchToLsgAudio")}</span>
+                  <Headphones className="h-3.5 w-3.5 shrink-0" />
+                  <span>Écouter en {v.label}</span>
                 </button>
-              )}
+              ))}
 
               <button
                 type="button"

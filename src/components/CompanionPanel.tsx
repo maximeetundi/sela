@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api, isWebRuntime } from "../lib/api";
+import { api, hasServerAudio, isWebRuntime } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { BookInfo, Bookmark, CrossReferenceItem } from "../lib/types";
 
@@ -181,7 +181,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
   const handleDownloadBookAudio = async () => {
     setDownloadingBook(true);
     try {
-      await api.downloadBooksAudio([bookNr]);
+      await api.downloadBooksAudio([bookNr], versionId);
       onOpenOffline();
       onAudioChanged();
     } catch {
@@ -278,7 +278,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = ({
                   : t("companion.chapterSingle", { count: chapterCount })}
               </div>
 
-              {!isWebRuntime() && versionId === "ls1910" && (
+              {!isWebRuntime() && hasServerAudio(versionId) && (
                 <>
                   <div
                     className="flex items-center justify-between rounded-lg px-3 py-2 text-xs"
