@@ -637,8 +637,20 @@ def save_items_sqlite(conn: sqlite3.Connection, lock: threading.Lock, items: lis
         conn.commit()
 
 
-def resolve_version_audio_path(audio_dir: Path, version_id: str, book_nr: int, chapter: int) -> Path:
+def resolve_version_audio_path(
+    audio_dir: Path,
+    version_id: str,
+    book_nr: int,
+    chapter: int,
+    track_filenames: dict[tuple[int, int], str] | None = None,
+) -> Path:
     subdir, _ = VERSION_CONFIG.get(version_id, (version_id, "fr"))
+    if version_id == "ls1910" and track_filenames:
+        mapped = track_filenames.get((book_nr, chapter))
+        if mapped:
+            candidate = audio_dir / mapped
+            if candidate.is_file():
+                return candidate
     fname = f"{book_nr:02d}_{chapter:03d}.mp3"
     return (audio_dir / subdir / fname) if subdir else (audio_dir / fname)
 
@@ -664,6 +676,16 @@ def build_interleaved_tasks(
             ).fetchall()
             for b, c in rows:
                 existing_done.add((vid, int(b), int(c)))
+
+    # Charge le mapping filename des pistes ls1910 (format ex: 01_Genese_021.mp3)
+    ls_track_filenames: dict[tuple[int, int], str] = {}
+    if "ls1910" in versions:
+        try:
+            for b, c, fn in conn.execute("SELECT book_nr, chapter, filename FROM audio_tracks").fetchall():
+                if fn:
+                    ls_track_filenames[(int(b), int(c))] = str(fn)
+        except Exception:
+            pass
 
     chapters_by_book_ver: dict[tuple[str, int], list[int]] = {}
     for vid in versions:
@@ -691,7 +713,9 @@ def build_interleaved_tasks(
                 if key in existing_done:
                     skipped_done += 1
                     continue
-                mp3_path = resolve_version_audio_path(audio_dir, vid, b_nr, ch)
+                mp3_path = resolve_version_audio_path(
+                    audio_dir, vid, b_nr, ch, ls_track_filenames if vid == "ls1910" else None
+                )
                 if not mp3_path.is_file() or mp3_path.stat().st_size < 10_240:
                     continue
                 v_rows = conn.execute(
