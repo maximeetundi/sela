@@ -128,6 +128,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [error, setError] = useState<string | null>(null);
   const pendingAutoPlayKeyRef = useRef<string | null>(null);
   const pendingSeekVerseRef = useRef<{ key: string; verse: number } | null>(null);
+  const transitioningNextRef = useRef<boolean>(false);
+  const transitionTimerRef = useRef<number | null>(null);
   const lastSignalRef = useRef<number>(0);
   const lastSeekSeqRef = useRef<number>(0);
   const lastActiveVerseRef = useRef<number | null>(null);
@@ -212,6 +214,42 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
   }, [seekVerseRequest, visible, trackSrc, verses, verseTimestamps]);
 
+  const beginChapterTransition = () => {
+    transitioningNextRef.current = true;
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+    }
+    transitionTimerRef.current = window.setTimeout(() => {
+      transitioningNextRef.current = false;
+      transitionTimerRef.current = null;
+    }, 15000);
+  };
+
+  const endChapterTransition = () => {
+    transitioningNextRef.current = false;
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+  };
+
+  const tryPendingAutoPlay = (expectedKey?: string) => {
+    const targetKey = expectedKey ?? trackSrc?.key ?? null;
+    if (!visible || !targetKey || pendingAutoPlayKeyRef.current !== targetKey) return;
+    const el = audioRef.current;
+    if (!el || !el.getAttribute("src")) return;
+    el.play()
+      .then(() => {
+        if (pendingAutoPlayKeyRef.current === targetKey) {
+          pendingAutoPlayKeyRef.current = null;
+        }
+        endChapterTransition();
+      })
+      .catch(() => {
+        // Garde pendingAutoPlayKeyRef pour réessayer sur loadedmetadata / loadeddata / canplay
+      });
+  };
+
   useEffect(() => {
     let cancelled = false;
     setError(null);
@@ -219,8 +257,18 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setDuration(0);
     onDurationChange?.(0);
 
-    if (!visible || !audio) {
+    if (!visible) {
       setTrackSrc(null);
+      return;
+    }
+    if (!audio) {
+      if (!transitioningNextRef.current) {
+        setTrackSrc(null);
+      }
+      return;
+    }
+    // Évite la course critique où chapter.audio appartient encore au chapitre précédent
+    if (audio.book_nr !== bookNr || audio.chapter !== chapter) {
       return;
     }
 
@@ -239,7 +287,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [visible, currentVersionId, bookNr, chapter, trackKey, audio?.downloaded, audioMode]);
+  }, [visible, currentVersionId, bookNr, chapter, trackKey, audio?.book_nr, audio?.chapter, audio?.downloaded, audioMode]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = playbackRate;
@@ -257,17 +305,15 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   }, [autoPlaySignal, visible, trackKey]);
 
   useEffect(() => {
-    if (!visible || !trackSrc || pendingAutoPlayKeyRef.current !== trackSrc.key) return;
-    const el = audioRef.current;
-    if (!el) return;
-    // Attend que l'élément <audio> soit prêt pour la nouvelle piste (sinon onCanPlay reprendra le relais)
-    if (el.readyState >= 2) {
-      pendingAutoPlayKeyRef.current = null;
-      el.play().catch(() => {
-        pendingAutoPlayKeyRef.current = trackSrc.key;
-      });
-    }
-  }, [trackSrc, visible]);
+    if (!visible || !trackSrc || !srcUrl || pendingAutoPlayKeyRef.current !== trackSrc.key) return;
+    // Démarre immédiatement play() même si readyState === 0 (indispensable en arrière-plan Desktop & Android)
+    tryPendingAutoPlay(trackSrc.key);
+    const retryTimer = window.setTimeout(() => {
+      tryPendingAutoPlay(trackSrc.key);
+    }, 1200);
+    return () => window.clearTimeout(retryTimer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackSrc, srcUrl, visible]);
 
   useEffect(() => {
     onPlayingChange(playing);
@@ -398,13 +444,18 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             setCurrentTime(0);
             pushNativeMediaState(undefined, 0);
           } else {
+            beginChapterTransition();
+            pushNativeMediaState(true, 0, durationRef.current);
             onPrevChapterRef.current?.();
           }
           break;
         case "next":
+          beginChapterTransition();
+          pushNativeMediaState(true, 0, durationRef.current);
           onEndedNextRef.current();
           break;
         case "stop":
+          endChapterTransition();
           if (el) el.pause();
           try {
             window.SelaAndroidMedia?.stop();
@@ -515,13 +566,15 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       }
     }
 
-    pushNativeMediaState(playing, audioRef.current?.currentTime ?? currentTime, duration);
+    const effectivePlaying = playing || transitioningNextRef.current;
+    pushNativeMediaState(effectivePlaying, audioRef.current?.currentTime ?? currentTime, duration);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, currentVersionId, bookName, chapter, activeVerseLabel, playing, playbackRate, duration]);
 
   // Nettoyage du widget si le lecteur est démonté
   useEffect(() => {
     return () => {
+      endChapterTransition();
       try {
         window.SelaAndroidMedia?.stop();
       } catch {
@@ -627,8 +680,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       <audio
         ref={audioRef}
         src={srcUrl || undefined}
-        preload="metadata"
+        preload="auto"
         onLoadStart={() => setLoading(true)}
+        onLoadedData={() => {
+          setLoading(false);
+          tryPendingAutoPlay();
+        }}
         onCanPlay={(e) => {
           setLoading(false);
           const d = e.currentTarget.duration;
@@ -636,20 +693,22 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             setDuration(d);
             onDurationChange?.(d);
           }
-          if (trackSrc && pendingAutoPlayKeyRef.current === trackSrc.key) {
-            pendingAutoPlayKeyRef.current = null;
-            audioRef.current?.play().catch(() => {});
-          }
+          tryPendingAutoPlay();
         }}
         onDurationChange={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) {
             setDuration(d);
             onDurationChange?.(d);
-            pushNativeMediaState(playingRef.current, e.currentTarget.currentTime, d);
+            pushNativeMediaState(
+              playingRef.current || transitioningNextRef.current,
+              e.currentTarget.currentTime,
+              d,
+            );
           }
         }}
         onPlay={(e) => {
+          endChapterTransition();
           e.currentTarget.playbackRate = playbackRate;
           setPlaying(true);
           const d = e.currentTarget.duration;
@@ -660,6 +719,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           );
         }}
         onPause={(e) => {
+          // Ne pas couper le ForegroundService / WakeLock pendant l'enchaînement automatique vers le chapitre suivant
+          if ((e.currentTarget.ended && autoAdvance) || transitioningNextRef.current) {
+            return;
+          }
           setPlaying(false);
           const d = e.currentTarget.duration;
           pushNativeMediaState(
@@ -694,14 +757,27 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             setCurrentTime(timeSec);
           }
           if (Number.isFinite(d) && d > 0) {
-            pushNativeMediaState(playingRef.current, e.currentTarget.currentTime, d);
+            pushNativeMediaState(
+              playingRef.current || transitioningNextRef.current,
+              e.currentTarget.currentTime,
+              d,
+            );
           }
+          tryPendingAutoPlay();
         }}
         onEnded={() => {
-          setPlaying(false);
-          if (autoAdvance) onEndedNext();
+          if (autoAdvance) {
+            beginChapterTransition();
+            pushNativeMediaState(true, 0, durationRef.current);
+            onEndedNextRef.current();
+          } else {
+            endChapterTransition();
+            setPlaying(false);
+            pushNativeMediaState(false, durationRef.current, durationRef.current);
+          }
         }}
         onError={() => {
+          endChapterTransition();
           setLoading(false);
           setPlaying(false);
           if (srcUrl) {
