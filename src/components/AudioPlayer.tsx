@@ -472,7 +472,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       }
     }
 
-    pushNativeMediaState(playing);
+    pushNativeMediaState(playing, audioRef.current?.currentTime ?? currentTime, duration);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, currentVersionId, bookName, chapter, activeVerseLabel, playing, playbackRate, duration]);
 
@@ -523,6 +523,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     const val = Number(e.target.value);
     setCurrentTime(val);
     if (audioRef.current) audioRef.current.currentTime = val;
+    const d = audioRef.current?.duration;
+    pushNativeMediaState(
+      undefined,
+      val,
+      Number.isFinite(d) && d && d > 0 ? d : duration,
+    );
   };
 
   const handleDownloadCurrent = async () => {
@@ -587,13 +593,28 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           if (Number.isFinite(d) && d > 0) {
             setDuration(d);
             onDurationChange?.(d);
+            pushNativeMediaState(playingRef.current, e.currentTarget.currentTime, d);
           }
         }}
         onPlay={(e) => {
           e.currentTarget.playbackRate = playbackRate;
           setPlaying(true);
+          const d = e.currentTarget.duration;
+          pushNativeMediaState(
+            true,
+            e.currentTarget.currentTime,
+            Number.isFinite(d) && d > 0 ? d : durationRef.current,
+          );
         }}
-        onPause={() => setPlaying(false)}
+        onPause={(e) => {
+          setPlaying(false);
+          const d = e.currentTarget.duration;
+          pushNativeMediaState(
+            false,
+            e.currentTarget.currentTime,
+            Number.isFinite(d) && d > 0 ? d : durationRef.current,
+          );
+        }}
         onTimeUpdate={(e) => {
           const tNow = e.currentTarget.currentTime;
           setCurrentTime(tNow);
@@ -618,6 +639,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             const { timeSec } = getVerseSeekTime(verses, d, targetVerse, verseTimestamps);
             e.currentTarget.currentTime = timeSec;
             setCurrentTime(timeSec);
+          }
+          if (Number.isFinite(d) && d > 0) {
+            pushNativeMediaState(playingRef.current, e.currentTarget.currentTime, d);
           }
         }}
         onEnded={() => {
