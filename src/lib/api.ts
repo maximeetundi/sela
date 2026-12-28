@@ -20,6 +20,7 @@ import {
   VerseLookupItem,
   VerseTimestamp,
   VersionInfo,
+  VersionInstallProgress,
 } from "./types";
 
 declare global {
@@ -311,6 +312,26 @@ export const api = {
           method: "POST",
           body: JSON.stringify({ id, short_name: shortName }),
         });
+  },
+
+  getVersionInstallProgress(): Promise<VersionInstallProgress> {
+    if (isWebRuntime()) {
+      return Promise.resolve({
+        active: false,
+        version_id: "",
+        label: "",
+        stage: "idle",
+        bytes_downloaded: 0,
+        total_bytes: 0,
+        books_done: 0,
+        books_total: 0,
+        percent: 0,
+        error: null,
+      });
+    }
+    return isTauriRuntime()
+      ? tauriInvoke("get_version_install_progress")
+      : httpJson("/api/versions/install/progress");
   },
 
   deleteVersion(id: string): Promise<{ deleted: boolean }> {

@@ -658,3 +658,63 @@ fn test_ai_response_token_defaults_and_guard_zero_cost() {
     assert_eq!(res.completion_tokens, 0);
     assert_eq!(res.total_tokens, 0);
 }
+
+#[test]
+fn test_version_install_progress_updates_per_book() {
+    use bible_core::importer::{
+        import_getbible_json_with_progress, new_version_install_state, GetBibleBook,
+        GetBibleChapter, GetBibleTranslation, GetBibleVerse,
+    };
+
+    let tmp = TempDir::new().unwrap();
+    let db = seed_sample_db(&tmp);
+    let progress = new_version_install_state();
+    let data = GetBibleTranslation {
+        translation: "Test Version".to_string(),
+        description: "Test".to_string(),
+        lang: "fr".to_string(),
+        direction: "LTR".to_string(),
+        books: vec![
+            GetBibleBook {
+                nr: 1,
+                name: "Genèse".to_string(),
+                chapters: vec![GetBibleChapter {
+                    chapter: 1,
+                    verses: vec![GetBibleVerse {
+                        verse: 1,
+                        text: "Au commencement".to_string(),
+                    }],
+                }],
+            },
+            GetBibleBook {
+                nr: 2,
+                name: "Exode".to_string(),
+                chapters: vec![GetBibleChapter {
+                    chapter: 1,
+                    verses: vec![GetBibleVerse {
+                        verse: 1,
+                        text: "Voici les noms".to_string(),
+                    }],
+                }],
+            },
+        ],
+    };
+
+    let (books, verses) = import_getbible_json_with_progress(
+        &db,
+        "testv",
+        "TEST",
+        99,
+        &data,
+        Some(progress.clone()),
+    )
+    .unwrap();
+    assert_eq!(books, 2);
+    assert_eq!(verses, 2);
+
+    let snap = progress.lock().unwrap().clone();
+    assert_eq!(snap.stage, "indexing");
+    assert_eq!(snap.books_done, 2);
+    assert_eq!(snap.books_total, 2);
+    assert_eq!(snap.percent, 98);
+}

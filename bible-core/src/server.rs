@@ -6,11 +6,12 @@ use crate::audio::{
 };
 use crate::db::Database;
 use crate::importer::{
-    builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder, install_catalog_version,
+    builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder,
+    install_catalog_version_with_progress, new_version_install_state,
 };
 use crate::{
     AiConversationRecord, AiProjectRecord, AiStudyRequest, AiTestRequest, BookmarkInput,
-    PreferencesMap, SharedDownloadState, VerseTimestampInput,
+    PreferencesMap, SharedDownloadState, SharedVersionInstallState, VerseTimestampInput,
 };
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -30,6 +31,7 @@ use tower_http::services::ServeDir;
 pub struct AppState {
     pub db: Database,
     pub downloads: SharedDownloadState,
+    pub version_install: SharedVersionInstallState,
 }
 
 #[derive(Debug, Deserialize)]
@@ -173,10 +175,26 @@ async fn handle_install_version(
             );
         }
     }
-    match install_catalog_version(&state.db, &body.id, body.short_name.as_deref()).await {
+    match install_catalog_version_with_progress(
+        &state.db,
+        &body.id,
+        body.short_name.as_deref(),
+        Some(state.version_install.clone()),
+    )
+    .await
+    {
         Ok(v) => (StatusCode::CREATED, Json(v)).into_response(),
         Err(e) => api_error(StatusCode::BAD_GATEWAY, e),
     }
+}
+
+async fn handle_version_install_progress(State(state): State<AppState>) -> Response {
+    let snap = state
+        .version_install
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    Json(snap).into_response()
 }
 
 async fn handle_storage_check(
@@ -648,6 +666,7 @@ pub fn build_public_web_bible_router(db: Database) -> Router {
     let state = AppState {
         db,
         downloads: new_download_state(),
+        version_install: new_version_install_state(),
     };
     Router::new()
         .route("/api/health", get(|| async { Json(json!({ "ok": true })) }))
@@ -685,7 +704,11 @@ async fn serve_index_no_store(index_path: PathBuf) -> Response {
 }
 
 pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir: Option<PathBuf>) -> Router {
-    let state = AppState { db, downloads };
+    let state = AppState {
+        db,
+        downloads,
+        version_install: new_version_install_state(),
+    };
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
@@ -695,6 +718,7 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
         .route("/api/health", get(|| async { Json(json!({ "ok": true })) }))
         .route("/api/versions", get(handle_versions))
         .route("/api/versions/install", post(handle_install_version))
+        .route("/api/versions/install/progress", get(handle_version_install_progress))
         .route("/api/versions/{id}", delete(handle_delete_version))
         .route("/api/catalog", get(handle_catalog))
         .route("/api/books", get(handle_books))
@@ -768,6 +792,7 @@ pub async fn spawn_audio_server(db: Database) -> anyhow::Result<u16> {
     let state = AppState {
         db,
         downloads: new_download_state(),
+        version_install: new_version_install_state(),
     };
     let cors = CorsLayer::new()
         .allow_origin(Any)

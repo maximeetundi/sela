@@ -32,6 +32,23 @@ import {
 } from "../lib/audioSync";
 import { AudioInfo, AudioMode, VerseItem, VerseTimestamp } from "../lib/types";
 
+declare global {
+  interface Window {
+    SelaAndroidMedia?: {
+      updateState: (
+        title: string,
+        subtitle: string,
+        playing: boolean,
+        positionMs: number,
+        durationMs: number,
+        playbackRate: number,
+      ) => void;
+      stop: () => void;
+    };
+    __selaMediaAction?: (action: string, value?: number) => void;
+  }
+}
+
 interface AudioPlayerProps {
   visible: boolean;
   minimized: boolean;
@@ -59,6 +76,7 @@ interface AudioPlayerProps {
   onDurationChange?: (duration: number) => void;
   onActiveVerseChange?: (verse: number | null) => void;
   onPlayingChange: (playing: boolean) => void;
+  onPrevChapter?: () => void;
   onEndedNext: () => void;
   onChapterDownloaded: () => void;
   onClose: () => void;
@@ -91,6 +109,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   onDurationChange,
   onActiveVerseChange,
   onPlayingChange,
+  onPrevChapter,
   onEndedNext,
   onChapterDownloaded,
   onClose,
@@ -112,6 +131,37 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const lastSignalRef = useRef<number>(0);
   const lastSeekSeqRef = useRef<number>(0);
   const lastActiveVerseRef = useRef<number | null>(null);
+  const lastMediaPosPushRef = useRef<number>(0);
+  const onPrevChapterRef = useRef(onPrevChapter);
+  const onEndedNextRef = useRef(onEndedNext);
+  const onCloseRef = useRef(onClose);
+  const currentTimeRef = useRef(currentTime);
+  const durationRef = useRef(duration);
+  const playbackRateRef = useRef(playbackRate);
+  const playingRef = useRef(playing);
+  const metadataRef = useRef({ title: "", subtitle: "", artist: "" });
+
+  useEffect(() => {
+    onPrevChapterRef.current = onPrevChapter;
+  }, [onPrevChapter]);
+  useEffect(() => {
+    onEndedNextRef.current = onEndedNext;
+  }, [onEndedNext]);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    currentTimeRef.current = currentTime;
+  }, [currentTime]);
+  useEffect(() => {
+    durationRef.current = duration;
+  }, [duration]);
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+  }, [playbackRate]);
+  useEffect(() => {
+    playingRef.current = playing;
+  }, [playing]);
 
   const trackKey = `${currentVersionId}:${bookNr}:${chapter}`;
   const srcUrl = trackSrc?.key === trackKey ? trackSrc.url : "";
@@ -223,6 +273,220 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     onPlayingChange(playing);
   }, [playing, onPlayingChange]);
 
+  const pushNativeMediaState = (
+    overridePlaying?: boolean,
+    overridePosSec?: number,
+    overrideDurSec?: number,
+  ) => {
+    const isPlaying = overridePlaying ?? playingRef.current;
+    const durSec = overrideDurSec ?? durationRef.current;
+    const posSec = Math.max(
+      0,
+      Math.min(
+        durSec > 0 ? durSec : Number.MAX_SAFE_INTEGER,
+        overridePosSec ?? (audioRef.current?.currentTime ?? currentTimeRef.current),
+      ),
+    );
+    const rate = playbackRateRef.current || 1;
+    const { title, subtitle, artist } = metadataRef.current;
+    if (!title) return;
+
+    try {
+      window.SelaAndroidMedia?.updateState(
+        title,
+        subtitle,
+        isPlaying,
+        Math.round(posSec * 1000),
+        Math.round(Math.max(0, durSec) * 1000),
+        rate,
+      );
+    } catch {
+      // ignore bridge errors
+    }
+
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+      try {
+        navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
+        if (durSec > 0 && Number.isFinite(durSec) && "setPositionState" in navigator.mediaSession) {
+          navigator.mediaSession.setPositionState({
+            duration: durSec,
+            playbackRate: rate,
+            position: Math.min(durSec, posSec),
+          });
+        }
+      } catch {
+        // ignore unsupported browser API
+      }
+    }
+    void artist;
+  };
+
+  // Gestion centralisée des actions média (widget notification Android + MediaSession Web/Desktop)
+  useEffect(() => {
+    const handleMediaAction = (action: string, value?: number) => {
+      const el = audioRef.current;
+      switch (action) {
+        case "play":
+          if (el) el.play().catch(() => {});
+          break;
+        case "pause":
+          if (el) el.pause();
+          break;
+        case "toggle":
+          if (el) {
+            if (el.paused) el.play().catch(() => {});
+            else el.pause();
+          }
+          break;
+        case "seek_back":
+          if (el) {
+            const next = Math.max(0, el.currentTime - (typeof value === "number" ? value : 10));
+            el.currentTime = next;
+            setCurrentTime(next);
+            pushNativeMediaState(undefined, next);
+          }
+          break;
+        case "seek_fwd":
+          if (el) {
+            const d = Number.isFinite(el.duration) ? el.duration : durationRef.current;
+            const next = Math.max(
+              0,
+              Math.min(d || el.currentTime + 10, el.currentTime + (typeof value === "number" ? value : 10)),
+            );
+            el.currentTime = next;
+            setCurrentTime(next);
+            pushNativeMediaState(undefined, next);
+          }
+          break;
+        case "seek_to":
+          if (el && typeof value === "number" && Number.isFinite(value)) {
+            const d = Number.isFinite(el.duration) ? el.duration : durationRef.current;
+            const targetSec = Math.max(0, Math.min(d || value / 1000, value / 1000));
+            el.currentTime = targetSec;
+            setCurrentTime(targetSec);
+            pushNativeMediaState(undefined, targetSec);
+          }
+          break;
+        case "prev":
+          if (el && el.currentTime > 4) {
+            el.currentTime = 0;
+            setCurrentTime(0);
+            pushNativeMediaState(undefined, 0);
+          } else {
+            onPrevChapterRef.current?.();
+          }
+          break;
+        case "next":
+          onEndedNextRef.current();
+          break;
+        case "stop":
+          if (el) el.pause();
+          try {
+            window.SelaAndroidMedia?.stop();
+          } catch {
+            // ignore
+          }
+          onCloseRef.current();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.__selaMediaAction = handleMediaAction;
+
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+      const ms = navigator.mediaSession;
+      const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+        try {
+          ms.setActionHandler(action, handler);
+        } catch {
+          // ignore unsupported action
+        }
+      };
+      safeSet("play", () => handleMediaAction("play"));
+      safeSet("pause", () => handleMediaAction("pause"));
+      safeSet("previoustrack", () => handleMediaAction("prev"));
+      safeSet("nexttrack", () => handleMediaAction("next"));
+      safeSet("seekbackward", (d) => handleMediaAction("seek_back", d.seekOffset ?? 10));
+      safeSet("seekforward", (d) => handleMediaAction("seek_fwd", d.seekOffset ?? 10));
+      safeSet("seekto", (d) => {
+        if (typeof d.seekTime === "number") {
+          handleMediaAction("seek_to", d.seekTime * 1000);
+        }
+      });
+      safeSet("stop", () => handleMediaAction("stop"));
+    }
+
+    return () => {
+      if (window.__selaMediaAction === handleMediaAction) {
+        delete window.__selaMediaAction;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Synchronise métadonnées + état + widget de notification natif Android & MediaSession Web/Desktop
+  const activeVerseLabel = activeVerseInfo
+    ? activeVerseInfo.exact
+      ? `v.${activeVerseInfo.verse}`
+      : `≈ v.${activeVerseInfo.verse}`
+    : "";
+
+  useEffect(() => {
+    const isSupported = hasServerAudio(currentVersionId);
+    if (!visible || !isSupported) {
+      metadataRef.current = { title: "", subtitle: "", artist: "" };
+      try {
+        window.SelaAndroidMedia?.stop();
+      } catch {
+        // ignore
+      }
+      if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.playbackState = "none";
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    const versionLabel = getAudioVersionLabel(currentVersionId);
+    const title = bookName ? `${bookName} ${chapter}` : `Sela • ${chapter}`;
+    const subtitle = activeVerseLabel ? `${versionLabel} • ${activeVerseLabel}` : versionLabel;
+    metadataRef.current = { title, subtitle, artist: `Sela • ${versionLabel}` };
+
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator && typeof MediaMetadata !== "undefined") {
+      try {
+        const artworkUrl =
+          typeof window !== "undefined" ? new URL("/icon.png", window.location.origin).href : "/icon.png";
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title,
+          artist: subtitle,
+          album: "Sela — Bible & Audio",
+          artwork: [{ src: artworkUrl, sizes: "512x512", type: "image/png" }],
+        });
+      } catch {
+        // ignore
+      }
+    }
+
+    pushNativeMediaState(playing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, currentVersionId, bookName, chapter, activeVerseLabel, playing, playbackRate, duration]);
+
+  // Nettoyage du widget si le lecteur est démonté
+  useEffect(() => {
+    return () => {
+      try {
+        window.SelaAndroidMedia?.stop();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
@@ -330,7 +594,15 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           setPlaying(true);
         }}
         onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          const tNow = e.currentTarget.currentTime;
+          setCurrentTime(tNow);
+          const nowMs = Date.now();
+          if (playingRef.current && nowMs - lastMediaPosPushRef.current > 5000) {
+            lastMediaPosPushRef.current = nowMs;
+            pushNativeMediaState(true, tNow);
+          }
+        }}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration || 0;
           setDuration(d);

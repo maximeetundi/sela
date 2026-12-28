@@ -234,6 +234,23 @@ pub struct DownloadState {
     pub paused_low_storage: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct VersionInstallProgress {
+    pub active: bool,
+    pub version_id: String,
+    pub label: String,
+    /// "idle" | "downloading" | "parsing" | "indexing" | "done" | "error"
+    pub stage: String,
+    pub bytes_downloaded: u64,
+    pub total_bytes: u64,
+    pub books_done: u32,
+    pub books_total: u32,
+    pub percent: u8,
+    pub error: Option<String>,
+}
+
+pub type SharedVersionInstallState = Arc<Mutex<VersionInstallProgress>>;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiChatMessage {
     pub role: String,

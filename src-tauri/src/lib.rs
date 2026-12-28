@@ -2,7 +2,8 @@ use bible_core::ai::{run_ai_study, test_ai_connection};
 use bible_core::audio::{download_chapter, new_download_state, start_batch_download};
 use bible_core::db::Database;
 use bible_core::importer::{
-    builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder, install_catalog_version,
+    builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder,
+    install_catalog_version_with_progress, new_version_install_state,
 };
 use bible_core::server::spawn_audio_server;
 #[cfg(not(mobile))]
@@ -11,8 +12,8 @@ use bible_core::{
     AiConversationRecord, AiProjectRecord, AiStudyRequest, AiStudyResponse,
     AiTestRequest, AiTestResponse, AudioStatsResponse, BookInfo, Bookmark, BookmarkInput,
     CatalogVersion, ChapterResponse, CrossReferenceItem, DownloadState, PreferencesMap,
-    SearchResult, SharedDownloadState, StorageCheckResult, VerseLookupItem, VerseTimestampInput,
-    VersionInfo,
+    SearchResult, SharedDownloadState, SharedVersionInstallState, StorageCheckResult,
+    VerseLookupItem, VerseTimestampInput, VersionInfo, VersionInstallProgress,
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -24,6 +25,7 @@ static STARTER_DB_GZ: &[u8] = include_bytes!("../assets/starter_bible.sqlite.gz"
 struct DesktopState {
     db: Database,
     downloads: SharedDownloadState,
+    version_install: SharedVersionInstallState,
     audio_port: u16,
 }
 
@@ -97,9 +99,22 @@ async fn install_version(
             ));
         }
     }
-    install_catalog_version(&state.db, &id, short_name.as_deref())
-        .await
-        .map_err(|e| e.to_string())
+    install_catalog_version_with_progress(
+        &state.db,
+        &id,
+        short_name.as_deref(),
+        Some(state.version_install.clone()),
+    )
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_version_install_progress(
+    state: State<'_, DesktopState>,
+) -> Result<VersionInstallProgress, String> {
+    let guard = state.version_install.lock().map_err(|e| e.to_string())?;
+    Ok(guard.clone())
 }
 
 #[tauri::command]
@@ -438,6 +453,7 @@ pub fn run() {
             app.manage(DesktopState {
                 db,
                 downloads: new_download_state(),
+                version_install: new_version_install_state(),
                 audio_port,
             });
             Ok(())
@@ -447,6 +463,7 @@ pub fn run() {
             get_versions,
             get_catalog,
             install_version,
+            get_version_install_progress,
             delete_version,
             get_books,
             get_chapter,

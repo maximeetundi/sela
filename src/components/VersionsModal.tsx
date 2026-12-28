@@ -11,8 +11,8 @@ import {
   Trash2,
   X,
 } from "./Icons";
-import { api, formatBytes, isWebRuntime } from "../lib/api";
-import { CatalogVersion } from "../lib/types";
+import { api, formatBytes, hasServerAudio, isWebRuntime } from "../lib/api";
+import { CatalogVersion, VersionInstallProgress } from "../lib/types";
 import { useI18n } from "../lib/i18n";
 
 interface VersionsModalProps {
@@ -57,6 +57,8 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>("installed");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<"install" | "delete" | null>(null);
+  const [installProgress, setInstallProgress] = useState<VersionInstallProgress | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -80,8 +82,49 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
     setErrorMsg(null);
     setCategory("installed");
     loadCatalog(fullLoaded);
+    if (!isWebRuntime()) {
+      api
+        .getVersionInstallProgress()
+        .then((p) => {
+          if (p.active) {
+            setInstallProgress(p);
+            setBusyId(p.version_id || null);
+            setBusyAction("install");
+          }
+        })
+        .catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Polling temps réel (250 ms) pendant le téléchargement / l'indexation d'une Bible
+  useEffect(() => {
+    if (!open || isWebRuntime()) return;
+    const isInstalling = busyAction === "install" || Boolean(installProgress?.active);
+    if (!isInstalling) return;
+
+    let cancelled = false;
+    const poll = () => {
+      api
+        .getVersionInstallProgress()
+        .then((p) => {
+          if (cancelled) return;
+          setInstallProgress(p);
+          if (!p.active && busyAction === "install" && p.stage === "done") {
+            setCatalog((prev) =>
+              prev.map((c) => (c.id === p.version_id ? { ...c, installed: true } : c)),
+            );
+          }
+        })
+        .catch(() => {});
+    };
+    poll();
+    const timer = window.setInterval(poll, 250);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open, busyAction, installProgress?.active]);
 
   useEffect(() => {
     if (!open) return;
@@ -126,6 +169,19 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
 
   const handleInstall = async (item: CatalogVersion) => {
     setBusyId(item.id);
+    setBusyAction("install");
+    setInstallProgress({
+      active: true,
+      version_id: item.id,
+      label: item.name,
+      stage: "downloading",
+      bytes_downloaded: 0,
+      total_bytes: 0,
+      books_done: 0,
+      books_total: 0,
+      percent: 3,
+      error: null,
+    });
     setErrorMsg(null);
     setStatusMsg(null);
     try {
@@ -140,6 +196,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
               shortfall: formatBytes(check.shortfall_bytes),
             })}`,
           );
+          setInstallProgress(null);
           return;
         }
       }
@@ -148,20 +205,24 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
         prev.map((c) => (c.id === item.id ? { ...c, installed: true } : c)),
       );
       await onVersionsChanged();
+      setInstallProgress(null);
       setStatusMsg(
         isAddParallel
           ? t("versions.installedParallel", { name: item.short_name })
           : t("versions.installedOk", { name: item.short_name, lang: item.language_name }),
       );
     } catch (e) {
+      setInstallProgress(null);
       setErrorMsg(e instanceof Error ? e.message : t("versions.installFail"));
     } finally {
       setBusyId(null);
+      setBusyAction(null);
     }
   };
 
   const handleDelete = async (item: CatalogVersion) => {
     setBusyId(item.id);
+    setBusyAction("delete");
     setErrorMsg(null);
     setStatusMsg(null);
     try {
@@ -175,7 +236,33 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
       setErrorMsg(e instanceof Error ? e.message : t("versions.deleteFail"));
     } finally {
       setBusyId(null);
+      setBusyAction(null);
     }
+  };
+
+  const activeInstall =
+    installProgress && (installProgress.active || busyAction === "install")
+      ? installProgress
+      : null;
+
+  const formatInstallStage = (prog: VersionInstallProgress): string => {
+    if (prog.stage === "indexing") {
+      return t("versions.stageIndexing", {
+        done: prog.books_done,
+        total: prog.books_total || 66,
+      });
+    }
+    if (prog.stage === "parsing") {
+      return t("versions.stageParsing");
+    }
+    const base = t("versions.stageDownloading");
+    if (prog.bytes_downloaded > 0 && prog.total_bytes > 0) {
+      return `${base} ${formatBytes(prog.bytes_downloaded)} / ${formatBytes(prog.total_bytes)}`;
+    }
+    if (prog.bytes_downloaded > 0) {
+      return `${base} ${formatBytes(prog.bytes_downloaded)}`;
+    }
+    return base;
   };
 
   const activeCat = CATEGORIES.find((c) => c.id === category);
@@ -312,6 +399,43 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
             </button>
           </div>
 
+          {activeInstall && (
+            <div
+              className="border-b px-4 py-3 sm:px-6"
+              style={{
+                backgroundColor: "var(--bg-secondary)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                <div className="flex min-w-0 items-center gap-2 font-bold" style={{ color: "var(--text-primary)" }}>
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" style={{ color: "var(--accent)" }} />
+                  <span className="truncate">
+                    {t("versions.installingBanner", { name: activeInstall.label || activeInstall.version_id })}
+                  </span>
+                </div>
+                <span className="shrink-0 font-black tabular-nums" style={{ color: "var(--accent)" }}>
+                  {Math.max(1, Math.min(100, activeInstall.percent))}%
+                </span>
+              </div>
+              <div
+                className="h-2 w-full overflow-hidden rounded-full"
+                style={{ backgroundColor: "var(--bg-tile)" }}
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-200 ease-out"
+                  style={{
+                    width: `${Math.max(3, Math.min(100, activeInstall.percent))}%`,
+                    backgroundColor: "var(--accent)",
+                  }}
+                />
+              </div>
+              <div className="mt-1 truncate text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                {formatInstallStage(activeInstall)}
+              </div>
+            </div>
+          )}
+
           <div className="flex-1 overflow-y-auto p-4 space-y-2">
             {statusMsg && (
               <div
@@ -341,6 +465,8 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
             ) : (
               filtered.map((item) => {
                 const isBusy = busyId === item.id;
+                const isItemInstalling = Boolean(activeInstall && activeInstall.version_id === item.id);
+                const anyInstalling = Boolean(activeInstall);
                 const isActive = item.id === currentVersion;
                 const alreadyInParallel = parallelVersionIds.includes(item.id);
                 const badgeText = item.short_name.replace(/\s+\d{4}$/, "").slice(0, 6);
@@ -362,7 +488,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                     className="flex flex-wrap items-center gap-3 rounded-2xl p-3 transition-colors"
                     style={{
                       backgroundColor:
-                        (isAddParallel ? alreadyInParallel : isActive)
+                        (isAddParallel ? alreadyInParallel : isActive) || isItemInstalling
                           ? "var(--bg-tile)"
                           : "transparent",
                     }}
@@ -413,7 +539,7 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                             style={{ color: "var(--green)" }}
                           />
                         )}
-                        {item.id === "ls1910" && (
+                        {hasServerAudio(item.id) && (
                           <span
                             className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
                             style={{
@@ -502,23 +628,51 @@ export const VersionsModal: React.FC<VersionsModalProps> = ({
                       ) : (
                         <button
                           type="button"
-                          disabled={isBusy}
+                          disabled={isBusy || anyInstalling}
                           onClick={() => handleInstall(item)}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-50"
+                          className="inline-flex h-8 min-w-[68px] items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-bold tabular-nums disabled:opacity-50"
                           style={{
                             backgroundColor: "var(--inverse-bg)",
                             color: "var(--inverse-fg)",
                           }}
                         >
-                          {isBusy ? (
+                          {isItemInstalling || isBusy ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
                             <Download className="h-3.5 w-3.5" />
                           )}
-                          <span>{isBusy ? "..." : t("versions.download")}</span>
+                          <span>
+                            {isItemInstalling && activeInstall
+                              ? `${Math.max(1, Math.min(100, activeInstall.percent))}%`
+                              : isBusy
+                                ? "..."
+                                : t("versions.download")}
+                          </span>
                         </button>
                       )}
                     </div>
+                    {isItemInstalling && activeInstall && (
+                      <div className="w-full pt-1">
+                        <div
+                          className="h-1.5 w-full overflow-hidden rounded-full"
+                          style={{ backgroundColor: "var(--bg-secondary)" }}
+                        >
+                          <div
+                            className="h-full rounded-full transition-all duration-200 ease-out"
+                            style={{
+                              width: `${Math.max(3, Math.min(100, activeInstall.percent))}%`,
+                              backgroundColor: "var(--accent)",
+                            }}
+                          />
+                        </div>
+                        <div className="mt-1 flex items-center justify-between text-[10px]" style={{ color: "var(--text-secondary)" }}>
+                          <span className="truncate">{formatInstallStage(activeInstall)}</span>
+                          <span className="shrink-0 font-bold tabular-nums" style={{ color: "var(--accent)" }}>
+                            {Math.max(1, Math.min(100, activeInstall.percent))}%
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })

@@ -1184,6 +1184,14 @@ export default function App() {
     [versions, bookNr, chapterNr],
   );
 
+  const handleAudioPrev = useCallback(() => {
+    if (chapter?.prev) {
+      setBookNr(chapter.prev.book_nr);
+      setChapterNr(chapter.prev.chapter);
+      setAutoPlaySignal((s) => s + 1);
+    }
+  }, [chapter?.prev]);
+
   const handleAudioEndedNext = useCallback(() => {
     if (
       activeGoal &&
@@ -2100,6 +2108,7 @@ export default function App() {
         onDurationChange={setAudioDuration}
         onActiveVerseChange={setActiveAudioVerse}
         onPlayingChange={setAudioPlaying}
+        onPrevChapter={handleAudioPrev}
         onEndedNext={handleAudioEndedNext}
         onChapterDownloaded={handleAudioChanged}
         onClose={() => {

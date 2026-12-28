@@ -1,13 +1,32 @@
 use crate::db::Database;
-use crate::{CatalogVersion, VersionInfo};
+use crate::{CatalogVersion, SharedVersionInstallState, VersionInfo, VersionInstallProgress};
 use anyhow::{anyhow, Context, Result};
+use futures_util::StreamExt;
 use regex::Regex;
 use rusqlite::params;
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+
+pub fn new_version_install_state() -> SharedVersionInstallState {
+    Arc::new(Mutex::new(VersionInstallProgress {
+        stage: "idle".to_string(),
+        ..Default::default()
+    }))
+}
+
+fn update_install_progress(
+    state: &Option<SharedVersionInstallState>,
+    f: impl FnOnce(&mut VersionInstallProgress),
+) {
+    if let Some(shared) = state {
+        if let Ok(mut guard) = shared.lock() {
+            f(&mut guard);
+        }
+    }
+}
 
 #[derive(Debug, Deserialize)]
 pub struct GetBibleTranslation {
@@ -412,6 +431,26 @@ pub fn import_getbible_json(
     sort_order: i32,
     data: &GetBibleTranslation,
 ) -> Result<(usize, usize)> {
+    import_getbible_json_with_progress(db, version_id, short_name, sort_order, data, None)
+}
+
+/// Importe un JSON dans SQLite + FTS5 en publiant la progression livre par livre (72 % → 98 %).
+pub fn import_getbible_json_with_progress(
+    db: &Database,
+    version_id: &str,
+    short_name: &str,
+    sort_order: i32,
+    data: &GetBibleTranslation,
+    progress: Option<SharedVersionInstallState>,
+) -> Result<(usize, usize)> {
+    let books_total = data.books.len() as u32;
+    update_install_progress(&progress, |p| {
+        p.stage = "indexing".to_string();
+        p.books_done = 0;
+        p.books_total = books_total;
+        p.percent = p.percent.max(72);
+    });
+
     let mut conn = db.conn()?;
     let tx = conn.transaction()?;
 
@@ -503,6 +542,13 @@ pub fn import_getbible_json(
                     verse_count += 1;
                 }
             }
+            let done_now = book_count as u32;
+            let pct = (72 + (done_now as u64 * 26 / books_total.max(1) as u64)).min(98) as u8;
+            update_install_progress(&progress, |p| {
+                p.books_done = done_now;
+                p.books_total = books_total;
+                p.percent = pct;
+            });
         }
     }
 
@@ -510,10 +556,11 @@ pub fn import_getbible_json(
     Ok((book_count, verse_count))
 }
 
-async fn get_bytes_with_retry(
+async fn get_bytes_with_retry_progress(
     client: &reqwest::Client,
     url: &str,
     attempts: usize,
+    progress: &Option<SharedVersionInstallState>,
 ) -> Result<Vec<u8>> {
     let mut last_err = None;
     for i in 0..attempts {
@@ -522,9 +569,61 @@ async fn get_bytes_with_retry(
                 if !resp.status().is_success() {
                     return Err(anyhow!("HTTP {} sur {}", resp.status(), url));
                 }
-                match resp.bytes().await {
-                    Ok(b) => return Ok(b.to_vec()),
-                    Err(e) => last_err = Some(anyhow!("Lecture interrompue {} : {}", url, e)),
+                let total = resp.content_length().unwrap_or(0);
+                update_install_progress(progress, |p| {
+                    p.stage = "downloading".to_string();
+                    p.bytes_downloaded = 0;
+                    p.total_bytes = total;
+                    p.percent = p.percent.max(5);
+                });
+                let mut buf = if total > 0 && total <= 64 * 1024 * 1024 {
+                    Vec::with_capacity(total as usize)
+                } else {
+                    Vec::new()
+                };
+                let mut stream = resp.bytes_stream();
+                let mut last_reported: u64 = 0;
+                let mut failed_stream = None;
+                while let Some(chunk_res) = stream.next().await {
+                    match chunk_res {
+                        Ok(chunk) => {
+                            buf.extend_from_slice(&chunk);
+                            let downloaded = buf.len() as u64;
+                            if downloaded.saturating_sub(last_reported) >= 32 * 1024
+                                || (total > 0 && downloaded >= total)
+                            {
+                                last_reported = downloaded;
+                                let pct = if total > 0 {
+                                    5 + ((downloaded.saturating_mul(60)) / total).min(60) as u8
+                                } else {
+                                    let curve = 1.0 - (-(downloaded as f64) / 2_800_000.0).exp();
+                                    (5.0 + (59.0 * curve)).min(64.0) as u8
+                                };
+                                update_install_progress(progress, |p| {
+                                    p.bytes_downloaded = downloaded;
+                                    p.total_bytes = total;
+                                    p.percent = p.percent.max(pct);
+                                });
+                            }
+                        }
+                        Err(e) => {
+                            failed_stream = Some(anyhow!("Lecture interrompue {} : {}", url, e));
+                            break;
+                        }
+                    }
+                }
+                if let Some(err) = failed_stream {
+                    last_err = Some(err);
+                } else {
+                    let final_len = buf.len() as u64;
+                    update_install_progress(progress, |p| {
+                        p.bytes_downloaded = final_len;
+                        if p.total_bytes == 0 {
+                            p.total_bytes = final_len;
+                        }
+                        p.percent = p.percent.max(65);
+                    });
+                    return Ok(buf);
                 }
             }
             Err(e) => {
@@ -536,6 +635,14 @@ async fn get_bytes_with_retry(
         }
     }
     Err(last_err.unwrap_or_else(|| anyhow!("Échec téléchargement {}", url)))
+}
+
+async fn get_bytes_with_retry(
+    client: &reqwest::Client,
+    url: &str,
+    attempts: usize,
+) -> Result<Vec<u8>> {
+    get_bytes_with_retry_progress(client, url, attempts, &None).await
 }
 
 /// Télécharge et importe une traduction au format getbible.net v2 (avec 3 tentatives).
@@ -902,7 +1009,17 @@ pub async fn install_catalog_version(
     id: &str,
     short_name: Option<&str>,
 ) -> Result<VersionInfo> {
-    let clean_id = id.trim();
+    install_catalog_version_with_progress(db, id, short_name, None).await
+}
+
+/// Télécharge et installe une version catalogue en exposant la progression temps réel.
+pub async fn install_catalog_version_with_progress(
+    db: &Database,
+    id: &str,
+    short_name: Option<&str>,
+    progress: Option<SharedVersionInstallState>,
+) -> Result<VersionInfo> {
+    let clean_id = id.trim().to_string();
     if clean_id.is_empty()
         || !clean_id
             .chars()
@@ -911,70 +1028,173 @@ pub async fn install_catalog_version(
         return Err(anyhow!("Identifiant de version invalide : {}", id));
     }
 
-    let client = build_http_client(180)?;
-
-    if let Some((idx, spec)) = BUILTIN_CATALOG_SPECS
+    let label = BUILTIN_CATALOG_SPECS
         .iter()
-        .enumerate()
-        .find(|(_, s)| s.id == clean_id)
-    {
-        let bytes = get_bytes_with_retry(&client, spec.url, 3)
+        .find(|s| s.id == clean_id)
+        .map(|s| s.name.to_string())
+        .or_else(|| short_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| clean_id.clone());
+
+    update_install_progress(&progress, |p| {
+        p.active = true;
+        p.version_id = clean_id.clone();
+        p.label = label.clone();
+        p.stage = "downloading".to_string();
+        p.bytes_downloaded = 0;
+        p.total_bytes = 0;
+        p.books_done = 0;
+        p.books_total = 0;
+        p.percent = 3;
+        p.error = None;
+    });
+
+    let res: Result<VersionInfo> = async {
+        let client = build_http_client(180)?;
+        let short_opt = short_name.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+
+        if let Some((idx, spec)) = BUILTIN_CATALOG_SPECS
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s.id == clean_id)
+        {
+            let bytes = get_bytes_with_retry_progress(&client, spec.url, 3, &progress)
+                .await
+                .with_context(|| format!("Échec téléchargement {}", spec.url))?;
+            update_install_progress(&progress, |p| {
+                p.stage = "parsing".to_string();
+                p.percent = p.percent.max(68);
+            });
+            let final_short = short_opt.unwrap_or_else(|| spec.short_name.to_string());
+            let db_bg = db.clone();
+            let prog_bg = progress.clone();
+            tokio::task::spawn_blocking(move || -> Result<()> {
+                let parsed = match spec.format {
+                    "bolls" => parse_bolls_json(
+                        &bytes,
+                        spec.name,
+                        &format!("{} (Domaine public / Libre)", spec.name),
+                        spec.lang_code,
+                        spec.direction,
+                    )?,
+                    "scrollmapper" => parse_scrollmapper_json(
+                        &bytes,
+                        spec.name,
+                        &format!("{} (Domaine public)", spec.name),
+                        spec.lang_code,
+                        spec.direction,
+                    )?,
+                    _ => serde_json::from_slice(&bytes)?,
+                };
+                import_getbible_json_with_progress(
+                    &db_bg,
+                    spec.id,
+                    &final_short,
+                    (idx as i32) + 1,
+                    &parsed,
+                    prog_bg,
+                )?;
+                Ok(())
+            })
             .await
-            .with_context(|| format!("Échec téléchargement {}", spec.url))?;
-        let final_short = short_name
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(spec.short_name);
-        let parsed = match spec.format {
-            "bolls" => parse_bolls_json(
-                &bytes,
-                spec.name,
-                &format!("{} (Domaine public / Libre)", spec.name),
-                spec.lang_code,
-                spec.direction,
-            )?,
-            "scrollmapper" => parse_scrollmapper_json(
-                &bytes,
-                spec.name,
-                &format!("{} (Domaine public)", spec.name),
-                spec.lang_code,
-                spec.direction,
-            )?,
-            _ => serde_json::from_slice(&bytes)?,
-        };
-        import_getbible_json(db, spec.id, final_short, (idx as i32) + 1, &parsed)?;
-    } else if let Some(bolls_code) = clean_id.strip_prefix("bolls_") {
-        let url = format!("https://bolls.life/static/translations/{}.json", bolls_code);
-        let bytes = get_bytes_with_retry(&client, &url, 3)
+            .map_err(|e| anyhow!("Erreur interne indexation : {}", e))??;
+        } else if let Some(bolls_code) = clean_id.strip_prefix("bolls_") {
+            let url = format!("https://bolls.life/static/translations/{}.json", bolls_code);
+            let bytes = get_bytes_with_retry_progress(&client, &url, 3, &progress)
+                .await
+                .with_context(|| format!("Échec téléchargement {}", url))?;
+            update_install_progress(&progress, |p| {
+                p.stage = "parsing".to_string();
+                p.percent = p.percent.max(68);
+            });
+            let final_short = short_opt.unwrap_or_else(|| bolls_code.to_string());
+            let vid = clean_id.clone();
+            let db_bg = db.clone();
+            let prog_bg = progress.clone();
+            tokio::task::spawn_blocking(move || -> Result<()> {
+                let parsed =
+                    parse_bolls_json(&bytes, &final_short, "Source : bolls.life", "en", "LTR")?;
+                import_getbible_json_with_progress(
+                    &db_bg, &vid, &final_short, 100, &parsed, prog_bg,
+                )?;
+                Ok(())
+            })
             .await
-            .with_context(|| format!("Échec téléchargement {}", url))?;
-        let final_short = short_name
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(bolls_code);
-        let parsed = parse_bolls_json(&bytes, final_short, "Source : bolls.life", "en", "LTR")?;
-        import_getbible_json(db, clean_id, final_short, 100, &parsed)?;
-    } else {
-        // Fallback : essaye bolls.life puis api.getbible.net
-        let bolls_url = format!("https://bolls.life/static/translations/{}.json", clean_id);
-        let final_short = short_name
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(clean_id);
-        if let Ok(bytes) = get_bytes_with_retry(&client, &bolls_url, 2).await {
-            let parsed =
-                parse_bolls_json(&bytes, final_short, "Source : bolls.life", "en", "LTR")?;
-            import_getbible_json(db, clean_id, final_short, 100, &parsed)?;
+            .map_err(|e| anyhow!("Erreur interne indexation : {}", e))??;
         } else {
-            let gb_url = format!("https://api.getbible.net/v2/{}.json", clean_id);
-            import_getbible_version(db, clean_id, final_short, &gb_url, 100).await?;
+            // Fallback : essaye bolls.life puis api.getbible.net
+            let bolls_url = format!("https://bolls.life/static/translations/{}.json", clean_id);
+            let final_short = short_opt.unwrap_or_else(|| clean_id.clone());
+            if let Ok(bytes) = get_bytes_with_retry_progress(&client, &bolls_url, 2, &progress).await
+            {
+                update_install_progress(&progress, |p| {
+                    p.stage = "parsing".to_string();
+                    p.percent = p.percent.max(68);
+                });
+                let vid = clean_id.clone();
+                let db_bg = db.clone();
+                let prog_bg = progress.clone();
+                tokio::task::spawn_blocking(move || -> Result<()> {
+                    let parsed =
+                        parse_bolls_json(&bytes, &final_short, "Source : bolls.life", "en", "LTR")?;
+                    import_getbible_json_with_progress(
+                        &db_bg, &vid, &final_short, 100, &parsed, prog_bg,
+                    )?;
+                    Ok(())
+                })
+                .await
+                .map_err(|e| anyhow!("Erreur interne indexation : {}", e))??;
+            } else {
+                let gb_url = format!("https://api.getbible.net/v2/{}.json", clean_id);
+                let bytes = get_bytes_with_retry_progress(&client, &gb_url, 3, &progress)
+                    .await
+                    .with_context(|| format!("Échec téléchargement {}", gb_url))?;
+                update_install_progress(&progress, |p| {
+                    p.stage = "parsing".to_string();
+                    p.percent = p.percent.max(68);
+                });
+                let vid = clean_id.clone();
+                let db_bg = db.clone();
+                let prog_bg = progress.clone();
+                tokio::task::spawn_blocking(move || -> Result<()> {
+                    let parsed: GetBibleTranslation = serde_json::from_slice(&bytes)
+                        .with_context(|| format!("JSON invalide pour {}", gb_url))?;
+                    import_getbible_json_with_progress(
+                        &db_bg, &vid, &final_short, 100, &parsed, prog_bg,
+                    )?;
+                    Ok(())
+                })
+                .await
+                .map_err(|e| anyhow!("Erreur interne indexation : {}", e))??;
+            }
+        }
+
+        db.get_versions()?
+            .into_iter()
+            .find(|v| v.id == clean_id)
+            .ok_or_else(|| anyhow!("Version installée introuvable : {}", clean_id))
+    }
+    .await;
+
+    match &res {
+        Ok(_) => {
+            update_install_progress(&progress, |p| {
+                p.active = false;
+                p.stage = "done".to_string();
+                p.percent = 100;
+                p.error = None;
+            });
+        }
+        Err(err) => {
+            let msg = err.to_string();
+            update_install_progress(&progress, |p| {
+                p.active = false;
+                p.stage = "error".to_string();
+                p.error = Some(msg);
+            });
         }
     }
 
-    db.get_versions()?
-        .into_iter()
-        .find(|v| v.id == clean_id)
-        .ok_or_else(|| anyhow!("Version installée introuvable : {}", clean_id))
+    res
 }
 
 /// Synchronise le manifeste audio complet (1 189 MP3 Louis Segond 1910) depuis Internet Archive.

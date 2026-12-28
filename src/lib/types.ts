@@ -188,6 +188,19 @@ export interface DownloadState {
   paused_low_storage?: boolean;
 }
 
+export interface VersionInstallProgress {
+  active: boolean;
+  version_id: string;
+  label: string;
+  stage: "idle" | "downloading" | "parsing" | "indexing" | "done" | "error" | string;
+  bytes_downloaded: number;
+  total_bytes: number;
+  books_done: number;
+  books_total: number;
+  percent: number;
+  error: string | null;
+}
+
 export type ThemeMode = "light" | "dark" | "sepia";
 export type ReaderFont = "serif" | "sans";
 export type ReaderLayout = "paragraph" | "verses";
