@@ -251,6 +251,20 @@ pub struct VersionInstallProgress {
 
 pub type SharedVersionInstallState = Arc<Mutex<VersionInstallProgress>>;
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DesktopMediaState {
+    pub active: bool,
+    pub title: String,
+    pub subtitle: String,
+    pub playing: bool,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub playback_rate: f64,
+}
+
+pub type DesktopMediaCallback = Arc<dyn Fn(DesktopMediaState) + Send + Sync>;
+pub type DesktopShowWindowCallback = Arc<dyn Fn() + Send + Sync>;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiChatMessage {
     pub role: String,

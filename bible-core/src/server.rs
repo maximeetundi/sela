@@ -11,7 +11,8 @@ use crate::importer::{
 };
 use crate::{
     AiConversationRecord, AiProjectRecord, AiStudyRequest, AiTestRequest, BookmarkInput,
-    PreferencesMap, SharedDownloadState, SharedVersionInstallState, VerseTimestampInput,
+    DesktopMediaCallback, DesktopMediaState, DesktopShowWindowCallback, PreferencesMap,
+    SharedDownloadState, SharedVersionInstallState, VerseTimestampInput,
 };
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -32,6 +33,8 @@ pub struct AppState {
     pub db: Database,
     pub downloads: SharedDownloadState,
     pub version_install: SharedVersionInstallState,
+    pub on_desktop_media: Option<DesktopMediaCallback>,
+    pub on_desktop_show: Option<DesktopShowWindowCallback>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -662,11 +665,30 @@ pub fn parse_byte_range(header_val: &str, total_len: u64) -> Option<(u64, u64)> 
 }
 
 /// Routeur HTTP public en lecture seule pour la version Web hébergée (aucune route d'écriture privée).
+async fn handle_desktop_media_state(
+    State(state): State<AppState>,
+    Json(body): Json<DesktopMediaState>,
+) -> Response {
+    if let Some(cb) = &state.on_desktop_media {
+        cb(body);
+    }
+    Json(json!({ "ok": true })).into_response()
+}
+
+async fn handle_desktop_window_show(State(state): State<AppState>) -> Response {
+    if let Some(cb) = &state.on_desktop_show {
+        cb();
+    }
+    Json(json!({ "ok": true })).into_response()
+}
+
 pub fn build_public_web_bible_router(db: Database) -> Router {
     let state = AppState {
         db,
         downloads: new_download_state(),
         version_install: new_version_install_state(),
+        on_desktop_media: None,
+        on_desktop_show: None,
     };
     Router::new()
         .route("/api/health", get(|| async { Json(json!({ "ok": true })) }))
@@ -704,10 +726,22 @@ async fn serve_index_no_store(index_path: PathBuf) -> Response {
 }
 
 pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir: Option<PathBuf>) -> Router {
+    build_api_router_with_desktop_hooks(db, downloads, static_dir, None, None)
+}
+
+pub fn build_api_router_with_desktop_hooks(
+    db: Database,
+    downloads: SharedDownloadState,
+    static_dir: Option<PathBuf>,
+    on_desktop_media: Option<DesktopMediaCallback>,
+    on_desktop_show: Option<DesktopShowWindowCallback>,
+) -> Router {
     let state = AppState {
         db,
         downloads,
         version_install: new_version_install_state(),
+        on_desktop_media,
+        on_desktop_show,
     };
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -759,6 +793,8 @@ pub fn build_api_router(db: Database, downloads: SharedDownloadState, static_dir
         .route("/api/ai/projects/{id}", delete(handle_delete_ai_project))
         .route("/api/audio/stream/{version_id}/{book_nr}/{chapter}", get(handle_audio_stream_version))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
+        .route("/api/desktop/media/state", post(handle_desktop_media_state))
+        .route("/api/desktop/window/show", post(handle_desktop_window_show))
         .with_state(state)
         .layer(cors);
 
@@ -793,6 +829,8 @@ pub async fn spawn_audio_server(db: Database) -> anyhow::Result<u16> {
         db,
         downloads: new_download_state(),
         version_install: new_version_install_state(),
+        on_desktop_media: None,
+        on_desktop_show: None,
     };
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -801,6 +839,8 @@ pub async fn spawn_audio_server(db: Database) -> anyhow::Result<u16> {
     let app = Router::new()
         .route("/api/audio/stream/{version_id}/{book_nr}/{chapter}", get(handle_audio_stream_version))
         .route("/api/audio/stream/{book_nr}/{chapter}", get(handle_audio_stream))
+        .route("/api/desktop/media/state", post(handle_desktop_media_state))
+        .route("/api/desktop/window/show", post(handle_desktop_window_show))
         .with_state(state)
         .layer(cors);
 

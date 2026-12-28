@@ -334,6 +334,28 @@ export const api = {
       : httpJson("/api/versions/install/progress");
   },
 
+  updateDesktopMediaState(media: {
+    active: boolean;
+    title: string;
+    subtitle: string;
+    playing: boolean;
+    position_ms: number;
+    duration_ms: number;
+    playback_rate: number;
+  }): void {
+    if (isWebRuntime()) return;
+    if (typeof window !== "undefined" && "SelaAndroidMedia" in window) return;
+    if (isTauriRuntime()) {
+      tauriInvoke("update_desktop_media_state", { media }).catch(() => {});
+      return;
+    }
+    fetch("/api/desktop/media/state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(media),
+    }).catch(() => {});
+  },
+
   deleteVersion(id: string): Promise<{ deleted: boolean }> {
     if (isWebRuntime()) return Promise.reject(new Error(WEB_OFFLINE_MSG));
     return isTauriRuntime()

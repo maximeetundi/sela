@@ -273,6 +273,18 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     onPlayingChange(playing);
   }, [playing, onPlayingChange]);
 
+  const sendDesktopMediaState = (payload: {
+    active: boolean;
+    title: string;
+    subtitle: string;
+    playing: boolean;
+    position_ms: number;
+    duration_ms: number;
+    playback_rate: number;
+  }) => {
+    api.updateDesktopMediaState(payload);
+  };
+
   const pushNativeMediaState = (
     overridePlaying?: boolean,
     overridePosSec?: number,
@@ -291,18 +303,31 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     const { title, subtitle, artist } = metadataRef.current;
     if (!title) return;
 
+    const posMs = Math.round(posSec * 1000);
+    const durMs = Math.round(Math.max(0, durSec) * 1000);
+
     try {
       window.SelaAndroidMedia?.updateState(
         title,
         subtitle,
         isPlaying,
-        Math.round(posSec * 1000),
-        Math.round(Math.max(0, durSec) * 1000),
+        posMs,
+        durMs,
         rate,
       );
     } catch {
       // ignore bridge errors
     }
+
+    sendDesktopMediaState({
+      active: true,
+      title,
+      subtitle,
+      playing: isPlaying,
+      position_ms: posMs,
+      duration_ms: durMs,
+      playback_rate: rate,
+    });
 
     if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
       try {
@@ -386,6 +411,15 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           } catch {
             // ignore
           }
+          sendDesktopMediaState({
+            active: false,
+            title: "",
+            subtitle: "",
+            playing: false,
+            position_ms: 0,
+            duration_ms: 0,
+            playback_rate: 1,
+          });
           onCloseRef.current();
           break;
         default:
@@ -442,6 +476,15 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       } catch {
         // ignore
       }
+      sendDesktopMediaState({
+        active: false,
+        title: "",
+        subtitle: "",
+        playing: false,
+        position_ms: 0,
+        duration_ms: 0,
+        playback_rate: 1,
+      });
       if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
         try {
           navigator.mediaSession.playbackState = "none";
@@ -484,7 +527,17 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       } catch {
         // ignore
       }
+      sendDesktopMediaState({
+        active: false,
+        title: "",
+        subtitle: "",
+        playing: false,
+        position_ms: 0,
+        duration_ms: 0,
+        playback_rate: 1,
+      });
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 use bible_core::ai::{run_ai_study, test_ai_connection};
-use bible_core::audio::{download_chapter, new_download_state, start_batch_download};
+use bible_core::audio::new_download_state;
 use bible_core::db::Database;
 use bible_core::importer::{
     builtin_catalog, fetch_full_getbible_catalog, import_local_mp3_folder,
@@ -11,13 +11,26 @@ use bible_core::resolve_data_dir;
 use bible_core::{
     AiConversationRecord, AiProjectRecord, AiStudyRequest, AiStudyResponse,
     AiTestRequest, AiTestResponse, AudioStatsResponse, BookInfo, Bookmark, BookmarkInput,
-    CatalogVersion, ChapterResponse, CrossReferenceItem, DownloadState, PreferencesMap,
-    SearchResult, SharedDownloadState, SharedVersionInstallState, StorageCheckResult,
-    VerseLookupItem, VerseTimestampInput, VersionInfo, VersionInstallProgress,
+    CatalogVersion, ChapterResponse, CrossReferenceItem, DesktopMediaState, DownloadState,
+    PreferencesMap, SearchResult, SharedDownloadState, SharedVersionInstallState,
+    StorageCheckResult, VerseLookupItem, VerseTimestampInput, VersionInfo, VersionInstallProgress,
 };
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{Manager, State};
+
+#[cfg(not(mobile))]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(mobile))]
+static IS_TAURI_AUDIO_PLAYING: AtomicBool = AtomicBool::new(false);
+#[cfg(not(mobile))]
+static FORCE_QUIT_TAURI: AtomicBool = AtomicBool::new(false);
+
+#[cfg(not(mobile))]
+struct TrayHandles {
+    status_item: tauri::menu::MenuItem<tauri::Wry>,
+    toggle_item: tauri::menu::MenuItem<tauri::Wry>,
+}
 
 #[cfg(has_starter_db)]
 static STARTER_DB_GZ: &[u8] = include_bytes!("../assets/starter_bible.sqlite.gz");
@@ -115,6 +128,48 @@ fn get_version_install_progress(
 ) -> Result<VersionInstallProgress, String> {
     let guard = state.version_install.lock().map_err(|e| e.to_string())?;
     Ok(guard.clone())
+}
+
+#[tauri::command]
+fn update_desktop_media_state(
+    app: tauri::AppHandle,
+    media: DesktopMediaState,
+) -> Result<(), String> {
+    #[cfg(mobile)]
+    {
+        let _ = (&app, &media);
+        return Ok(());
+    }
+    #[cfg(not(mobile))]
+    {
+        let is_playing = media.active && media.playing;
+        IS_TAURI_AUDIO_PLAYING.store(is_playing, Ordering::SeqCst);
+
+        if let Some(handles) = app.try_state::<TrayHandles>() {
+            let status_text = if !media.active {
+                "Sela — Bible & Audio".to_string()
+            } else {
+                let sym = if media.playing { "▶" } else { "⏸" };
+                if media.subtitle.trim().is_empty() {
+                    format!("{sym} {}", media.title)
+                } else {
+                    format!("{sym} {} • {}", media.title, media.subtitle)
+                }
+            };
+            let toggle_text = if is_playing { "Pause" } else { "Lecture" };
+            let _ = handles.status_item.set_text(&status_text);
+            let _ = handles.toggle_item.set_text(toggle_text);
+            if let Some(tray) = app.tray_by_id("sela-tray") {
+                let tip = if media.active && !media.title.trim().is_empty() {
+                    format!("Sela — {}", media.title)
+                } else {
+                    "Sela — Bible & Audio".to_string()
+                };
+                let _ = tray.set_tooltip(Some(tip));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -433,9 +488,104 @@ fn ensure_bundled_db_copied(_app: &tauri::App, target_dir: &std::path::Path) {
 #[cfg(not(has_starter_db))]
 fn ensure_bundled_db_copied(_app: &tauri::App, _target_dir: &std::path::Path) {}
 
+#[cfg(not(mobile))]
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+#[cfg(not(mobile))]
+fn eval_media_action(app: &tauri::AppHandle, action: &str, value: Option<f64>) {
+    if let Some(win) = app.get_webview_window("main") {
+        let js = match value {
+            Some(v) => format!(
+                "window.__selaMediaAction && window.__selaMediaAction('{action}', {v});"
+            ),
+            None => format!("window.__selaMediaAction && window.__selaMediaAction('{action}');"),
+        };
+        let _ = win.eval(&js);
+    }
+}
+
+#[cfg(not(mobile))]
+fn setup_desktop_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    let status_item = MenuItem::with_id(app, "status", "Sela — Bible & Audio", false, None::<&str>)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let open_item = MenuItem::with_id(app, "open", "Ouvrir Sela", true, None::<&str>)?;
+    let toggle_item = MenuItem::with_id(app, "toggle", "Lecture / Pause", true, None::<&str>)?;
+    let prev_item = MenuItem::with_id(app, "prev", "Chapitre précédent", true, None::<&str>)?;
+    let back_item = MenuItem::with_id(app, "seek_back", "Reculer 10 s", true, None::<&str>)?;
+    let fwd_item = MenuItem::with_id(app, "seek_fwd", "Avancer 10 s", true, None::<&str>)?;
+    let next_item = MenuItem::with_id(app, "next", "Chapitre suivant", true, None::<&str>)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quitter Sela", true, None::<&str>)?;
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &status_item,
+            &sep1,
+            &open_item,
+            &toggle_item,
+            &prev_item,
+            &back_item,
+            &fwd_item,
+            &next_item,
+            &sep2,
+            &quit_item,
+        ],
+    )?;
+
+    app.manage(TrayHandles {
+        status_item,
+        toggle_item,
+    });
+
+    let mut builder = TrayIconBuilder::with_id("sela-tray")
+        .menu(&menu)
+        .tooltip("Sela — Bible & Audio")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main_window(app),
+            "toggle" => eval_media_action(app, "toggle", None),
+            "prev" => eval_media_action(app, "prev", None),
+            "seek_back" => eval_media_action(app, "seek_back", Some(10.0)),
+            "seek_fwd" => eval_media_action(app, "seek_fwd", Some(10.0)),
+            "next" => eval_media_action(app, "next", None),
+            "quit" => {
+                FORCE_QUIT_TAURI.store(true, Ordering::SeqCst);
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+
+    let _ = builder.build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .setup(|app| {
             #[cfg(mobile)]
             let data_dir = app
@@ -456,14 +606,34 @@ pub fn run() {
                 version_install: new_version_install_state(),
                 audio_port,
             });
+
+            #[cfg(not(mobile))]
+            {
+                let _ = setup_desktop_tray(app);
+            }
             Ok(())
-        })
+        });
+
+    #[cfg(not(mobile))]
+    let builder = builder.on_window_event(|window, event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            if !FORCE_QUIT_TAURI.load(Ordering::SeqCst)
+                && IS_TAURI_AUDIO_PLAYING.load(Ordering::SeqCst)
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        }
+    });
+
+    builder
         .invoke_handler(tauri::generate_handler![
             get_audio_base_url,
             get_versions,
             get_catalog,
             install_version,
             get_version_install_progress,
+            update_desktop_media_state,
             delete_version,
             get_books,
             get_chapter,
