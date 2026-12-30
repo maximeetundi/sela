@@ -35,6 +35,8 @@ pub struct Config {
     pub smtp_pass: String,
     pub smtp_from: String,
     pub smtp_tls: String, // "none" | "starttls" | "tls"
+    pub brevo_api_key: String,
+    pub brevo_api_url: String,
     pub r2_public_base_url: String,
     pub stripe_secret_key: String,
     pub stripe_webhook_secret: String,
@@ -74,9 +76,17 @@ impl Config {
             .unwrap_or(1025);
         let smtp_user = env::var("SMTP_USER").unwrap_or_default();
         let smtp_pass = env::var("SMTP_PASS").unwrap_or_default();
-        let smtp_from =
-            env::var("SMTP_FROM").unwrap_or_else(|_| "Sela Bible <no-reply@sela-bible.local>".to_string());
+        let smtp_from = env::var("SMTP_FROM")
+            .unwrap_or_else(|_| "Sela Bible Support <noreply@selabible.online>".to_string());
         let smtp_tls = env::var("SMTP_TLS").unwrap_or_else(|_| "none".to_string());
+        let brevo_api_key = env::var("BREVO_API_KEY")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let brevo_api_url = env::var("BREVO_API_URL")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "https://api.brevo.com/v3/smtp/email".to_string());
 
         let r2_public_base_url = env::var("PUBLIC_BASE_URL")
             .ok()
@@ -145,6 +155,8 @@ impl Config {
             smtp_pass,
             smtp_from,
             smtp_tls,
+            brevo_api_key,
+            brevo_api_url,
             r2_public_base_url,
             stripe_secret_key,
             stripe_webhook_secret,

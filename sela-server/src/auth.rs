@@ -246,6 +246,60 @@ async fn send_otp_email(config: &Config, to_email: &str, code: &str, exists: boo
         "Paix et grâce,\n\nVoici votre code de vérification à usage unique pour Sela Bible :\n\n    {code}\n\nCe code est valable 10 minutes.\nSi vous n'êtes pas à l'origine de cette demande, ignorez simplement cet e-mail.\n\n— L'équipe Sela"
     );
 
+    if !config.brevo_api_key.is_empty() {
+        let html_body = format!(
+            "<div style=\"font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0f172a;\">\
+             <h2 style=\"margin:0 0 12px;\">Sela Bible</h2>\
+             <p style=\"margin:0 0 16px;\">Paix et grâce,<br>Voici votre code de vérification à usage unique :</p>\
+             <div style=\"font-size:28px;font-weight:800;letter-spacing:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 20px;text-align:center;margin:16px 0;\">{code}</div>\
+             <p style=\"color:#475569;font-size:13px;margin:16px 0 0;\">Ce code est valable 10 minutes.<br>Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet e-mail.</p>\
+             <p style=\"color:#64748b;font-size:13px;margin:16px 0 0;\">— L'équipe Sela</p>\
+             </div>"
+        );
+
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .map_err(|e| AppError::internal(format!("Impossible d'initialiser le client HTTP Brevo : {e}")))?;
+
+        let payload = serde_json::json!({
+            "sender": {
+                "name": from.name.clone().unwrap_or_else(|| "Sela Bible Support".to_string()),
+                "email": from.email.to_string(),
+            },
+            "to": [{ "email": to.email.to_string() }],
+            "subject": subject,
+            "textContent": body,
+            "htmlContent": html_body,
+        });
+
+        let resp = client
+            .post(&config.brevo_api_url)
+            .header("api-key", &config.brevo_api_key)
+            .header("accept", "application/json")
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| {
+                tracing::error!("Échec réseau Brevo API vers {}: {}", to_email, e);
+                AppError::service_unavailable(
+                    "Impossible d'envoyer l'e-mail OTP pour le moment. Réessaie dans un instant.",
+                )
+            })?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            let err_text = resp.text().await.unwrap_or_default();
+            tracing::error!("Échec Brevo API ({}) vers {}: {}", status, to_email, err_text);
+            return Err(AppError::service_unavailable(
+                "Impossible d'envoyer l'e-mail OTP pour le moment. Réessaie dans un instant.",
+            ));
+        }
+
+        tracing::info!("E-mail OTP envoyé via Brevo API vers {}", to_email);
+        return Ok(());
+    }
+
     let email = Message::builder()
         .from(from)
         .to(to)
