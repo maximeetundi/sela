@@ -12,6 +12,7 @@ import { CrossRefsPanel } from "./components/CrossRefsPanel";
 import { ExploreModal } from "./components/ExploreModal";
 import { GoalBanner } from "./components/GoalBanner";
 import { GoalsModal } from "./components/GoalsModal";
+import { LandingPage, LandingPassageTarget } from "./components/LandingPage";
 import { LanguageModal } from "./components/LanguageModal";
 import { NoteEditorModal, NoteEditorTarget } from "./components/NoteEditorModal";
 import { OfflineManagerModal } from "./components/OfflineManagerModal";
@@ -156,7 +157,32 @@ const CompareModalHeader: React.FC<{ refLabel: string; onClose: () => void }> = 
   );
 };
 
+function shouldStartOnLanding(): boolean {
+  if (!isWebRuntime() || typeof window === "undefined") return false;
+  const pathname = window.location.pathname || "/";
+  if (pathname.startsWith("/read") || pathname.startsWith("/bible")) return false;
+  const params = new URLSearchParams(window.location.search);
+  const deepKeys = ["v", "version", "b", "book", "c", "chapter", "verse", "app"];
+  if (deepKeys.some((k) => params.has(k))) return false;
+  return true;
+}
+
+function getInitialLandingSection(): "top" | "download" {
+  if (typeof window === "undefined") return "top";
+  if (
+    window.location.pathname.startsWith("/download") ||
+    window.location.hash === "#download"
+  ) {
+    return "download";
+  }
+  return "top";
+}
+
 export default function App() {
+  const [showLanding, setShowLanding] = useState<boolean>(() => shouldStartOnLanding());
+  const [landingSection, setLandingSection] = useState<"top" | "download">(() =>
+    getInitialLandingSection(),
+  );
   const [versions, setVersions] = useState<VersionInfo[]>([]);
   const [currentVersion, setCurrentVersion] = useState<string>("ls1910");
   const [parallelEnabled, setParallelEnabled] = useState(false);
@@ -266,9 +292,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (showLanding && isWebRuntime()) {
+      document.title = "Sela — Bible & Audio | Lisez, écoutez et étudiez la Bible gratuitement";
+      return;
+    }
     if (!chapter) return;
     document.title = `${chapter.book_name} ${chapter.chapter} (${chapter.version_short_name}) — Sela`;
-  }, [chapter?.book_name, chapter?.chapter, chapter?.version_short_name]);
+  }, [showLanding, chapter?.book_name, chapter?.chapter, chapter?.version_short_name]);
+
+  useEffect(() => {
+    if (!isWebRuntime()) return;
+    const onPopState = () => {
+      const nextLanding = shouldStartOnLanding();
+      setShowLanding(nextLanding);
+      if (nextLanding) {
+        setLandingSection(getInitialLandingSection());
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
@@ -1919,6 +1962,46 @@ export default function App() {
     [versions, currentVersion, handleChangePrimaryVersion],
   );
 
+  const enterReaderFromLanding = useCallback(
+    (passage?: LandingPassageTarget) => {
+      if (passage) {
+        const nextVersion =
+          passage.version && versions.some((v) => v.id === passage.version)
+            ? passage.version
+            : currentVersion;
+        if (nextVersion !== currentVersion) {
+          setCurrentVersion(nextVersion);
+        }
+        setBookNr(passage.bookNr);
+        setChapterNr(passage.chapter);
+        setFlashVerse(null);
+        if (isWebRuntime() && typeof window !== "undefined") {
+          const url = `/?v=${encodeURIComponent(nextVersion)}&b=${passage.bookNr}&c=${passage.chapter}`;
+          window.history.pushState({}, "", url);
+        }
+      } else if (isWebRuntime() && typeof window !== "undefined") {
+        window.history.pushState({}, "", "/read");
+      }
+      setShowLanding(false);
+      scrollWindowToTopInstant();
+    },
+    [versions, currentVersion, scrollWindowToTopInstant],
+  );
+
+  const openLandingFromReader = useCallback((section: "top" | "download" = "top") => {
+    setLandingSection(section);
+    setShowLanding(true);
+    if (isWebRuntime() && typeof window !== "undefined") {
+      window.history.pushState({}, "", section === "download" ? "/download" : "/");
+    }
+  }, []);
+
+  const handleCycleTheme = useCallback(() => {
+    const order: ThemeMode[] = ["dark", "light", "sepia"];
+    const next = order[(order.indexOf(settings.theme) + 1) % order.length];
+    updateSettings({ theme: next });
+  }, [settings.theme, updateSettings]);
+
   const activeVersionShort =
     versions.find((v) => v.id === currentVersion)?.short_name ?? currentVersion.toUpperCase();
   const isAiPageOpen = aiStudyTarget !== null && aiDisplayMode === "page";
@@ -1926,6 +2009,37 @@ export default function App() {
   const closeAiPageIfOpen = useCallback(() => {
     if (isAiPageOpen) setAiStudyTarget(null);
   }, [isAiPageOpen]);
+
+  if (showLanding && isWebRuntime()) {
+    return (
+      <I18nProvider lang={uiLanguage} onChangeLang={handleChangeUiLanguage}>
+        <LandingPage
+          theme={settings.theme}
+          onCycleTheme={handleCycleTheme}
+          onOpenLanguageModal={() => setLanguageModalOpen(true)}
+          onEnterReader={enterReaderFromLanding}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          isSignedIn={Boolean(cloudSession)}
+          initialSection={landingSection}
+        />
+
+        <AuthModal
+          open={authModalOpen}
+          onAuthenticated={handleAuthenticated}
+          onClose={() => setAuthModalOpen(false)}
+        />
+
+        <LanguageModal
+          open={languageModalOpen}
+          versions={versions}
+          currentVersionId={currentVersion}
+          onSelectLanguage={handleChangeUiLanguage}
+          onOpenVersions={openVersionsModalSelect}
+          onClose={() => setLanguageModalOpen(false)}
+        />
+      </I18nProvider>
+    );
+  }
 
   return (
     <I18nProvider lang={uiLanguage} onChangeLang={handleChangeUiLanguage}>
@@ -1951,7 +2065,11 @@ export default function App() {
         activeSection={isAiPageOpen ? "ai" : "bible"}
         onOpenHome={() => {
           closeAiPageIfOpen();
-          setExploreOpen(true);
+          if (isWebRuntime()) {
+            openLandingFromReader("top");
+          } else {
+            setExploreOpen(true);
+          }
         }}
         onFocusBible={() => {
           closeAiPageIfOpen();

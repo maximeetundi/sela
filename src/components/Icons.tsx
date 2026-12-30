@@ -1,7 +1,10 @@
 import React from "react";
 import {
+  AndroidLogo as PhAndroidLogo,
+  AppleLogo as PhAppleLogo,
   ArrowClockwise,
   ArrowCounterClockwise,
+  ArrowDown as PhArrowDown,
   ArrowLeft as PhArrowLeft,
   ArrowRight as PhArrowRight,
   ArrowSquareOut,
@@ -29,6 +32,8 @@ import {
   CopySimple,
   Cpu,
   CrownSimple,
+  Desktop as PhDesktop,
+  DeviceMobile as PhDeviceMobile,
   DotsThreeCircle,
   EnvelopeSimple,
   FadersHorizontal,
@@ -38,6 +43,7 @@ import {
   FolderOpen as PhFolderOpen,
   FolderPlus as PhFolderPlus,
   GearSix,
+  GithubLogo as PhGithubLogo,
   GlobeHemisphereWest,
   HardDrives,
   HeartStraight,
@@ -47,6 +53,7 @@ import {
   Keyboard as PhKeyboard,
   LightbulbFilament,
   LinkSimple,
+  LinuxLogo as PhLinuxLogo,
   List as PhList,
   ListBullets,
   ListNumbers,
@@ -82,6 +89,8 @@ import {
   TreeStructure,
   UserCircle,
   WifiHigh,
+  WifiSlash as PhWifiSlash,
+  WindowsLogo as PhWindowsLogo,
   X as PhX,
   Minus as PhMinus,
   type Icon as PhosphorIcon,
@@ -188,6 +197,16 @@ export const List = makeIcon(ListBullets, "duotone");
 export const ListOrdered = makeIcon(ListNumbers, "duotone");
 export const ListTree = makeIcon(TreeStructure, "duotone");
 
+// Plateformes & landing (Duotone)
+export const DeviceMobile = makeIcon(PhDeviceMobile, "duotone");
+export const DesktopIcon = makeIcon(PhDesktop, "duotone");
+export const AndroidLogo = makeIcon(PhAndroidLogo, "duotone");
+export const LinuxLogo = makeIcon(PhLinuxLogo, "duotone");
+export const WindowsLogo = makeIcon(PhWindowsLogo, "duotone");
+export const AppleLogo = makeIcon(PhAppleLogo, "duotone");
+export const GithubLogo = makeIcon(PhGithubLogo, "duotone");
+export const WifiSlash = makeIcon(PhWifiSlash, "duotone");
+
 // Glyphes de contrôle (Bold pour netteté à 12–16 px)
 export const X = makeIcon(PhX, "bold");
 export const Check = makeIcon(PhCheck, "bold");
@@ -200,4 +219,5 @@ export const ChevronUp = makeIcon(CaretUp, "bold");
 export const ArrowLeft = makeIcon(PhArrowLeft, "bold");
 export const ArrowRight = makeIcon(PhArrowRight, "bold");
 export const ArrowUp = makeIcon(PhArrowUp, "bold");
+export const ArrowDown = makeIcon(PhArrowDown, "bold");
 export const Loader2 = makeIcon(CircleNotch, "bold");

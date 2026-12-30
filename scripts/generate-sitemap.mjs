@@ -47,6 +47,8 @@ function addUrl(loc, changefreq, priority) {
 }
 
 addUrl(`${BASE_URL}/`, "daily", "1.0");
+addUrl(`${BASE_URL}/read`, "daily", "0.95");
+addUrl(`${BASE_URL}/download`, "weekly", "0.95");
 
 for (const version of VERSIONS) {
   for (const [book, chapter] of POPULAR_CHAPTERS) {
