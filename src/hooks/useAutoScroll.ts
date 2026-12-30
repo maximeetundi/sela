@@ -9,11 +9,13 @@ interface UseAutoScrollOptions {
   stopOnManual: boolean;
   nextChapterAtBottom: boolean;
   audioPlaying: boolean;
+  audioBuffering?: boolean;
   audioDuration: number;
   playbackRate: number;
   activeAudioVerse?: number | null;
   hasExactTimestamps?: boolean;
   chapterKey: string;
+  chapterLoading?: boolean;
   onReachBottomNext: () => void;
 }
 
@@ -46,11 +48,13 @@ export function useAutoScroll({
   stopOnManual,
   nextChapterAtBottom,
   audioPlaying,
+  audioBuffering = false,
   audioDuration,
   playbackRate,
   activeAudioVerse,
   hasExactTimestamps,
   chapterKey,
+  chapterLoading = false,
   onReachBottomNext,
 }: UseAutoScrollOptions) {
   const [manualPaused, setManualPaused] = useState(false);
@@ -62,6 +66,8 @@ export function useAutoScroll({
   const touchStartYRef = useRef<number | null>(null);
   const accumRef = useRef(0);
   const lastFrameRef = useRef<number | null>(null);
+  const chapterSettledAtRef = useRef<number>(0);
+  const prevChapterLoadingRef = useRef<boolean>(chapterLoading);
 
   // Refs pour éviter de relancer la boucle rAF à chaque changement mineur
   const optsRef = useRef({
@@ -71,10 +77,12 @@ export function useAutoScroll({
     stopOnManual,
     nextChapterAtBottom,
     audioPlaying,
+    audioBuffering,
     audioDuration,
     playbackRate,
     activeAudioVerse,
     hasExactTimestamps,
+    chapterLoading,
     onReachBottomNext,
   });
   optsRef.current = {
@@ -84,22 +92,45 @@ export function useAutoScroll({
     stopOnManual,
     nextChapterAtBottom,
     audioPlaying,
+    audioBuffering,
     audioDuration,
     playbackRate,
     activeAudioVerse,
     hasExactTimestamps,
+    chapterLoading,
     onReachBottomNext,
   };
 
-  // Réinitialise le timer de fin de chapitre quand on change de chapitre
+  // Réinitialise proprement scroll/timers/pause manuelle lors d'un changement de chapitre
   useEffect(() => {
     accumRef.current = 0;
     lastFrameRef.current = null;
+    chapterSettledAtRef.current = performance.now() + 500;
+    manualPausedRef.current = false;
+    setManualPaused(false);
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
     if (bottomTimerRef.current !== null) {
       window.clearTimeout(bottomTimerRef.current);
       bottomTimerRef.current = null;
     }
   }, [chapterKey]);
+
+  // Accorde une courte période de stabilisation quand un nouveau chapitre finit de charger
+  useEffect(() => {
+    if (prevChapterLoadingRef.current && !chapterLoading) {
+      accumRef.current = 0;
+      lastFrameRef.current = null;
+      chapterSettledAtRef.current = performance.now() + 450;
+      if (bottomTimerRef.current !== null) {
+        window.clearTimeout(bottomTimerRef.current);
+        bottomTimerRef.current = null;
+      }
+    }
+    prevChapterLoadingRef.current = chapterLoading;
+  }, [chapterLoading]);
 
   // Détection respectueuse du scroll manuel (sans faux déclenchement tactile sur les contrôles)
   useEffect(() => {
@@ -210,6 +241,8 @@ export function useAutoScroll({
       !enabled ||
       mode !== "sync_audio" ||
       !audioPlaying ||
+      audioBuffering ||
+      chapterLoading ||
       !activeAudioVerse ||
       manualPausedRef.current
     ) {
@@ -218,11 +251,11 @@ export function useAutoScroll({
     const el = document.getElementById(`verse-${activeAudioVerse}`);
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const targetY = window.innerHeight * 0.35;
-    if (Math.abs(rect.top - targetY) > window.innerHeight * 0.75) {
+    const targetY = window.innerHeight * 0.34;
+    if (Math.abs(rect.top - targetY) > window.innerHeight * 0.72) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-  }, [enabled, mode, audioPlaying, activeAudioVerse]);
+  }, [enabled, mode, audioPlaying, audioBuffering, chapterLoading, activeAudioVerse]);
 
   // Boucle requestAnimationFrame sub-pixel continue sur Web, Mobile et Desktop
   useEffect(() => {
@@ -244,6 +277,31 @@ export function useAutoScroll({
       lastFrameRef.current = now;
 
       const o = optsRef.current;
+
+      // Ne jamais défiler ni déclencher "chapitre suivant" pendant le chargement/stabilisation d'un chapitre
+      if (o.chapterLoading || now < chapterSettledAtRef.current) {
+        if (bottomTimerRef.current !== null) {
+          window.clearTimeout(bottomTimerRef.current);
+          bottomTimerRef.current = null;
+        }
+        accumRef.current = 0;
+        lastFrameRef.current = now;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      // En mode sync_audio, met immédiatement le défilement en pause si l'audio est en pause ou en mise en tampon
+      if (o.mode === "sync_audio" && (!o.audioPlaying || o.audioBuffering)) {
+        if (bottomTimerRef.current !== null) {
+          window.clearTimeout(bottomTimerRef.current);
+          bottomTimerRef.current = null;
+        }
+        accumRef.current = 0;
+        lastFrameRef.current = now;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
       const { scroller, currentY, maxScroll } = getScrollMetrics();
 
       // Vitesse continue : suit l'audio + ajustement fin + vitesse de lecture (`playbackRate`)
@@ -258,18 +316,28 @@ export function useAutoScroll({
         const fineFactor = Math.max(0.4, Math.min(3.0, o.speedPxPerSec / 32));
         speed = Math.max(8, Math.min(600, baseSyncSpeed * fineFactor));
 
-        // Ajustement fluide pour rester aligné sur le verset actif sans jamais figer le défilement
+        // Ajustement fluide pour rester aligné sur le verset actif sans dériver vers le bas
         if (o.activeAudioVerse) {
           const el = document.getElementById(`verse-${o.activeAudioVerse}`);
           if (el) {
             const rect = el.getBoundingClientRect();
-            if (rect.bottom < 110) {
-              speed = Math.max(4, speed * 0.2);
-            } else if (rect.top > window.innerHeight * 0.58) {
-              speed = Math.min(
-                600,
-                Math.max(speed, (rect.top - window.innerHeight * 0.35) * 1.4),
-              );
+            const targetTop = window.innerHeight * 0.34;
+            if (!manualPausedRef.current && rect.bottom < 100 && currentY > 0) {
+              // Si le texte a pris de l'avance (ou si l'utilisateur a reculé dans l'audio), remonte en douceur
+              const deltaUp = Math.min(260, (120 - rect.bottom) * 2.2) * dt;
+              const nextY = Math.max(0, currentY - Math.max(1, deltaUp));
+              window.scrollTo(0, nextY);
+              if (Math.abs((window.scrollY || scroller.scrollTop) - currentY) < 0.5) {
+                scroller.scrollTop = nextY;
+              }
+              speed = 0;
+              accumRef.current = 0;
+            } else if (rect.top < targetTop - 45) {
+              // Le verset actif est déjà au-dessus de la zone de lecture idéale : attendre l'audio sans dériver
+              speed = 0;
+              accumRef.current = 0;
+            } else if (rect.top > window.innerHeight * 0.52) {
+              speed = Math.min(500, Math.max(speed, (rect.top - targetTop) * 1.4));
             }
           }
         }
@@ -299,14 +367,16 @@ export function useAutoScroll({
             window.clearTimeout(bottomTimerRef.current);
             bottomTimerRef.current = null;
           }
-          accumRef.current += speed * dt;
-          if (accumRef.current >= 1) {
-            const whole = Math.floor(accumRef.current);
-            accumRef.current -= whole;
-            const nextY = Math.min(maxScroll, currentY + whole);
-            window.scrollTo(0, nextY);
-            if (Math.abs((window.scrollY || scroller.scrollTop) - currentY) < 0.5) {
-              scroller.scrollTop = nextY;
+          if (speed > 0) {
+            accumRef.current += speed * dt;
+            if (accumRef.current >= 1) {
+              const whole = Math.floor(accumRef.current);
+              accumRef.current -= whole;
+              const nextY = Math.min(maxScroll, currentY + whole);
+              window.scrollTo(0, nextY);
+              if (Math.abs((window.scrollY || scroller.scrollTop) - currentY) < 0.5) {
+                scroller.scrollTop = nextY;
+              }
             }
           }
         }

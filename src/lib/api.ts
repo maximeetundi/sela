@@ -244,15 +244,34 @@ export function getAudioVersionLabel(versionId: string): string {
   return SERVER_AUDIO_VERSIONS.find((v) => v.id === norm)?.label ?? versionId.toUpperCase();
 }
 
+const DEFAULT_SELA_SERVER_URL = "https://selabible.online";
+
+export function normalizeServerUrl(raw: string | null): string | null {
+  if (!raw || !raw.trim()) return null;
+  const clean = raw.trim().replace(/\/+$/, "");
+  if (/wdmanager\.store/i.test(clean)) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem("sela.cloud.serverUrl", DEFAULT_SELA_SERVER_URL);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_SELA_SERVER_URL;
+  }
+  return clean;
+}
+
 function getAudioServerBaseUrl(): string {
   try {
     const saved =
       typeof localStorage !== "undefined" ? localStorage.getItem("sela.cloud.serverUrl") : null;
-    if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+    const normalized = normalizeServerUrl(saved);
+    if (normalized) return normalized;
   } catch {
     // ignore
   }
-  return "https://selabible.online";
+  return DEFAULT_SELA_SERVER_URL;
 }
 
 export async function getAudioStreamUrl(
@@ -280,7 +299,8 @@ export async function getAudioStreamUrl(
 export function getSelaServerBaseUrl(): string {
   try {
     const saved = typeof localStorage !== "undefined" ? localStorage.getItem("sela.cloud.serverUrl") : null;
-    if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+    const normalized = normalizeServerUrl(saved);
+    if (normalized) return normalized;
   } catch {
     // ignore storage errors
   }
@@ -290,7 +310,7 @@ export function getSelaServerBaseUrl(): string {
   if (isWebRuntime()) {
     return window.location.origin.replace(/\/+$/, "");
   }
-  return "https://selabible.online";
+  return DEFAULT_SELA_SERVER_URL;
 }
 
 export const api = {
@@ -623,22 +643,22 @@ export const api = {
     versionId: string,
     bookNr: number,
     chapter: number,
-  ): Promise<VerseTimestamp[]> {
+  ): Promise<VerseTimestamp[] | null> {
     try {
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = controller ? window.setTimeout(() => controller.abort(), 4000) : null;
+      const timer = controller ? window.setTimeout(() => controller.abort(), 8000) : null;
       const base = getSelaServerBaseUrl();
       const url = `${base}/api/audio/timestamps/${encodeURIComponent(versionId)}/${bookNr}/${chapter}`;
       try {
         const res = await fetch(url, { signal: controller?.signal });
-        if (!res.ok) return [];
+        if (!res.ok) return null;
         const data = await res.json();
-        return Array.isArray(data) ? (data as VerseTimestamp[]) : [];
+        return Array.isArray(data) ? (data as VerseTimestamp[]) : null;
       } finally {
         if (timer !== null) window.clearTimeout(timer);
       }
     } catch {
-      return [];
+      return null;
     }
   },
 

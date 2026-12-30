@@ -229,6 +229,7 @@ export default function App() {
   const [audioVisible, setAudioVisible] = useState(false);
   const [audioMinimized, setAudioMinimized] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioBuffering, setAudioBuffering] = useState(false);
   const [audioDuration, setAudioDuration] = useState(0);
   const [autoPlaySignal, setAutoPlaySignal] = useState(0);
   const [seekVerseRequest, setSeekVerseRequest] = useState<{
@@ -243,9 +244,31 @@ export default function App() {
   const [selectAllSignal, setSelectAllSignal] = useState(0);
 
   const [hydrated, setHydrated] = useState(false);
+  const [networkOnlineTick, setNetworkOnlineTick] = useState(0);
   const autoStartedByAudioRef = useRef(false);
   const userDisabledAutoScrollInAudioRef = useRef(false);
   const fetchedTimestampKeysRef = useRef<Set<string>>(new Set());
+  const inFlightTimestampKeysRef = useRef<Set<string>>(new Set());
+  const loadChapterSeqRef = useRef(0);
+  const skipNextTopScrollRef = useRef(false);
+
+  const scrollWindowToTopInstant = useCallback(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+    const scroller = (document.scrollingElement || document.documentElement) as HTMLElement | null;
+    if (scroller) scroller.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, []);
+
+  useEffect(() => {
+    const onOnline = () => setNetworkOnlineTick((n) => n + 1);
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
+
+  useEffect(() => {
+    if (!chapter) return;
+    document.title = `${chapter.book_name} ${chapter.chapter} (${chapter.version_short_name}) — Sela`;
+  }, [chapter?.book_name, chapter?.chapter, chapter?.version_short_name]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
@@ -331,10 +354,19 @@ export default function App() {
         setUiLanguage(parseUiLanguage(prefs.uiLanguage));
         if (prefs.sidebarCollapsed === "true") setSidebarCollapsed(true);
 
+        const params =
+          typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+        const paramVersion = params?.get("v") || params?.get("version");
+        const paramBook = Number(params?.get("b") || params?.get("book"));
+        const paramChapter = Number(params?.get("c") || params?.get("chapter"));
+        const paramVerse = Number(params?.get("verse"));
+
         const initialVersion =
-          prefs.lastVersion && vList.some((v) => v.id === prefs.lastVersion)
-            ? prefs.lastVersion
-            : (vList[0]?.id ?? "ls1910");
+          paramVersion && vList.some((v) => v.id === paramVersion)
+            ? paramVersion
+            : prefs.lastVersion && vList.some((v) => v.id === prefs.lastVersion)
+              ? prefs.lastVersion
+              : (vList[0]?.id ?? "ls1910");
         const validIds = new Set(vList.map((v) => v.id));
         const savedParallel = parseJson<string[]>(prefs.parallelVersions, []);
         let initialParallelList = Array.from(
@@ -343,13 +375,28 @@ export default function App() {
         if (initialParallelList.length === 0 && vList.length > 1) {
           initialParallelList = pickDefaultParallelVersions(initialVersion, vList, 2);
         }
-        const initialBook = Number(prefs.lastBook) > 0 ? Number(prefs.lastBook) : 43;
-        const initialChapter = Number(prefs.lastChapter) > 0 ? Number(prefs.lastChapter) : 1;
+        const initialBook =
+          Number.isInteger(paramBook) && paramBook >= 1 && paramBook <= 66
+            ? paramBook
+            : Number(prefs.lastBook) > 0
+              ? Number(prefs.lastBook)
+              : 43;
+        const initialChapter =
+          Number.isInteger(paramChapter) && paramChapter >= 1
+            ? paramChapter
+            : Number(prefs.lastChapter) > 0
+              ? Number(prefs.lastChapter)
+              : 1;
 
         setCurrentVersion(initialVersion);
         setParallelVersions(initialParallelList);
         setBookNr(initialBook);
         setChapterNr(initialChapter);
+        if (Number.isInteger(paramVerse) && paramVerse >= 1) {
+          skipNextTopScrollRef.current = true;
+          setFlashVerse(paramVerse);
+          window.setTimeout(() => setFlashVerse(null), 2600);
+        }
 
         setHydrated(true);
         refreshAudioCount();
@@ -370,9 +417,11 @@ export default function App() {
   }, [hydrated, currentVersion, refreshBooks]);
 
   const loadChapter = useCallback(async (vId: string, bNr: number, chNr: number) => {
+    const seq = ++loadChapterSeqRef.current;
     setLoading(true);
     try {
       const data = await api.getChapter(vId, bNr, chNr);
+      if (seq !== loadChapterSeqRef.current) return;
       setChapter(data);
       setInitError(null);
       setRecents((prev) => {
@@ -398,11 +447,26 @@ export default function App() {
         return next;
       });
     } catch (e) {
+      if (seq !== loadChapterSeqRef.current) return;
       setInitError(e instanceof Error ? e.message : "Erreur de chargement du chapitre");
     } finally {
-      setLoading(false);
+      if (seq === loadChapterSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
+
+  // Remet toujours la vue tout en haut lors du chargement effectif d'un nouveau chapitre (sauf saut vers un verset précis)
+  useEffect(() => {
+    if (!chapter) return;
+    if (skipNextTopScrollRef.current) {
+      skipNextTopScrollRef.current = false;
+      return;
+    }
+    scrollWindowToTopInstant();
+    const raf = window.requestAnimationFrame(() => scrollWindowToTopInstant());
+    return () => window.cancelAnimationFrame(raf);
+  }, [chapter?.version_id, chapter?.book_nr, chapter?.chapter, scrollWindowToTopInstant]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -576,9 +640,9 @@ export default function App() {
       setChapterNr(created.currentChapter);
       setFlashVerse(null);
       setGoalsModalOpen(false);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollWindowToTopInstant();
     },
-    [persistGoals, persistActiveGoalId, applyVersionForGoal],
+    [persistGoals, persistActiveGoalId, applyVersionForGoal, scrollWindowToTopInstant],
   );
 
   const handleSelectGoal = useCallback(
@@ -591,9 +655,9 @@ export default function App() {
       setBookNr(target.currentBookNr);
       setChapterNr(target.currentChapter);
       setFlashVerse(null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollWindowToTopInstant();
     },
-    [readingGoals, persistActiveGoalId, applyVersionForGoal],
+    [readingGoals, persistActiveGoalId, applyVersionForGoal, scrollWindowToTopInstant],
   );
 
   const handleResetGoal = useCallback(
@@ -710,10 +774,10 @@ export default function App() {
         if (options?.keepAudioPlaying) {
           setAutoPlaySignal((s) => s + 1);
         }
-        window.scrollTo({ top: 0, behavior: options?.scrollBehavior ?? "smooth" });
+        scrollWindowToTopInstant();
       }
     },
-    [activeGoal, books, persistGoals],
+    [activeGoal, books, persistGoals, scrollWindowToTopInstant],
   );
 
   const handleSetGoalPositionHere = useCallback(() => {
@@ -740,8 +804,8 @@ export default function App() {
     setBookNr(activeGoal.currentBookNr);
     setChapterNr(activeGoal.currentChapter);
     setFlashVerse(null);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [activeGoal, applyVersionForGoal]);
+    scrollWindowToTopInstant();
+  }, [activeGoal, applyVersionForGoal, scrollWindowToTopInstant]);
 
   const navigateToRef = useCallback(
     (target: ChapterRef, verse?: number) => {
@@ -761,10 +825,14 @@ export default function App() {
       setBookNr(target.book_nr);
       setChapterNr(target.chapter);
       setFlashVerse(verse ?? null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      if (verse) window.setTimeout(() => setFlashVerse(null), 2600);
+      if (verse) {
+        skipNextTopScrollRef.current = true;
+        window.setTimeout(() => setFlashVerse(null), 2600);
+      } else {
+        scrollWindowToTopInstant();
+      }
     },
-    [activeGoal, bookNr, chapterNr, chapter?.next, handleCompleteGoalChapterAndNext],
+    [activeGoal, bookNr, chapterNr, chapter?.next, handleCompleteGoalChapterAndNext, scrollWindowToTopInstant],
   );
 
   const handleJumpVerse = useCallback(
@@ -772,8 +840,12 @@ export default function App() {
       setBookNr(bNr);
       setChapterNr(chNr);
       setFlashVerse(vNr ?? null);
-      if (vNr) window.setTimeout(() => setFlashVerse(null), 2600);
-      else window.scrollTo({ top: 0, behavior: "smooth" });
+      if (vNr) {
+        skipNextTopScrollRef.current = true;
+        window.setTimeout(() => setFlashVerse(null), 2600);
+      } else {
+        scrollWindowToTopInstant();
+      }
       if (autoPlay && hasServerAudio(currentVersion)) {
         userDisabledAutoScrollInAudioRef.current = false;
         setAudioVisible(true);
@@ -784,11 +856,12 @@ export default function App() {
         }
       }
     },
-    [currentVersion],
+    [currentVersion, scrollWindowToTopInstant],
   );
 
   const handleJumpFromBookmark = useCallback(
     (vId: string, bNr: number, chNr: number, vNr: number) => {
+      skipNextTopScrollRef.current = true;
       setCurrentVersion(vId);
       setBookNr(bNr);
       setChapterNr(chNr);
@@ -1189,8 +1262,9 @@ export default function App() {
       setBookNr(chapter.prev.book_nr);
       setChapterNr(chapter.prev.chapter);
       setAutoPlaySignal((s) => s + 1);
+      scrollWindowToTopInstant();
     }
-  }, [chapter?.prev]);
+  }, [chapter?.prev, scrollWindowToTopInstant]);
 
   const handleAudioEndedNext = useCallback(() => {
     if (
@@ -1205,9 +1279,9 @@ export default function App() {
       setBookNr(chapter.next.book_nr);
       setChapterNr(chapter.next.chapter);
       setAutoPlaySignal((s) => s + 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollWindowToTopInstant();
     }
-  }, [activeGoal, bookNr, chapterNr, chapter, handleCompleteGoalChapterAndNext]);
+  }, [activeGoal, bookNr, chapterNr, chapter, handleCompleteGoalChapterAndNext, scrollWindowToTopInstant]);
 
   const handleScrollBottomNext = useCallback(() => {
     if (
@@ -1226,11 +1300,11 @@ export default function App() {
     if (chapter?.next) {
       setBookNr(chapter.next.book_nr);
       setChapterNr(chapter.next.chapter);
-      window.scrollTo({ top: 0, behavior: "instant" });
+      scrollWindowToTopInstant();
     } else {
       setAutoScrollEnabled(false);
     }
-  }, [activeGoal, books, bookNr, chapterNr, chapter, handleCompleteGoalChapterAndNext]);
+  }, [activeGoal, books, bookNr, chapterNr, chapter, handleCompleteGoalChapterAndNext, scrollWindowToTopInstant]);
 
   const handleToggleAutoScroll = useCallback(() => {
     setAutoScrollEnabled((prev) => {
@@ -1299,15 +1373,22 @@ export default function App() {
     const bNr = chapter.book_nr;
     const chNr = chapter.chapter;
     const key = `${vid}:${bNr}:${chNr}`;
-    if (fetchedTimestampKeysRef.current.has(key)) return;
-    fetchedTimestampKeysRef.current.add(key);
+    if (
+      fetchedTimestampKeysRef.current.has(key) ||
+      inFlightTimestampKeysRef.current.has(key)
+    ) {
+      return;
+    }
+    inFlightTimestampKeysRef.current.add(key);
 
     const localTs = chapter.verse_timestamps ?? [];
     let cancelled = false;
     api
       .fetchRemoteChapterTimestamps(vid, bNr, chNr)
       .then((remoteTs) => {
-        if (cancelled || remoteTs.length === 0) return;
+        if (remoteTs === null || remoteTs.length === 0) return;
+        fetchedTimestampKeysRef.current.add(key);
+        if (cancelled) return;
         const same =
           localTs.length === remoteTs.length &&
           localTs.every(
@@ -1341,13 +1422,23 @@ export default function App() {
           });
       })
       .catch(() => {
-        // ignore offline errors
+        // ignore offline errors — will retry on next open or when online
+      })
+      .finally(() => {
+        inFlightTimestampKeysRef.current.delete(key);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [chapter?.version_id, chapter?.book_nr, chapter?.chapter]);
+  }, [chapter?.version_id, chapter?.book_nr, chapter?.chapter, networkOnlineTick]);
+
+  const isChapterTransitioning =
+    loading ||
+    !chapter ||
+    chapter.version_id !== currentVersion ||
+    chapter.book_nr !== bookNr ||
+    chapter.chapter !== chapterNr;
 
   const { manualPaused: autoScrollManualPaused, effectiveSpeed: autoScrollEffectiveSpeed } =
     useAutoScroll({
@@ -1358,11 +1449,13 @@ export default function App() {
       stopOnManual: settings.autoScrollStopOnManual,
       nextChapterAtBottom: settings.autoScrollNextChapter,
       audioPlaying,
+      audioBuffering,
       audioDuration,
       playbackRate: settings.playbackRate,
       activeAudioVerse: audioVisible ? activeAudioVerse : null,
       hasExactTimestamps: activeVerseTimestamps.length > 0,
       chapterKey: `${currentVersion}:${bookNr}:${chapterNr}`,
+      chapterLoading: isChapterTransitioning,
       onReachBottomNext: handleScrollBottomNext,
     });
 
@@ -1862,7 +1955,7 @@ export default function App() {
         }}
         onFocusBible={() => {
           closeAiPageIfOpen();
-          window.scrollTo({ top: 0, behavior: "smooth" });
+          scrollWindowToTopInstant();
         }}
         onOpenDailyVerse={() => {
           closeAiPageIfOpen();
@@ -2108,6 +2201,7 @@ export default function App() {
         onDurationChange={setAudioDuration}
         onActiveVerseChange={setActiveAudioVerse}
         onPlayingChange={setAudioPlaying}
+        onBufferingChange={setAudioBuffering}
         onPrevChapter={handleAudioPrev}
         onEndedNext={handleAudioEndedNext}
         onChapterDownloaded={handleAudioChanged}

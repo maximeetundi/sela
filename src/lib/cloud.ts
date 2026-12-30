@@ -5,7 +5,7 @@ import {
   AiStudyMode,
   AiTierId,
 } from "./ai";
-import { api } from "./api";
+import { api, normalizeServerUrl } from "./api";
 import { Bookmark, ReadingGoal } from "./types";
 
 const KEY_SERVER_URL = "sela.cloud.serverUrl";
@@ -185,7 +185,8 @@ export class CloudApiError extends Error {
 
 export function getCloudServerUrl(): string {
   const saved = typeof localStorage !== "undefined" ? localStorage.getItem(KEY_SERVER_URL) : null;
-  if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+  const normalized = normalizeServerUrl(saved);
+  if (normalized) return normalized;
   const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env
     ?.VITE_SELA_CLOUD_URL;
   if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, "");
@@ -200,7 +201,7 @@ export function getCloudServerUrl(): string {
 }
 
 export function setCloudServerUrl(url: string): string {
-  const clean = url.trim().replace(/\/+$/, "") || "https://selabible.online";
+  const clean = normalizeServerUrl(url) || "https://selabible.online";
   localStorage.setItem(KEY_SERVER_URL, clean);
   return clean;
 }

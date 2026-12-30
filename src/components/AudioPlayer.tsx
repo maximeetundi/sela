@@ -76,6 +76,7 @@ interface AudioPlayerProps {
   onDurationChange?: (duration: number) => void;
   onActiveVerseChange?: (verse: number | null) => void;
   onPlayingChange: (playing: boolean) => void;
+  onBufferingChange?: (buffering: boolean) => void;
   onPrevChapter?: () => void;
   onEndedNext: () => void;
   onChapterDownloaded: () => void;
@@ -109,6 +110,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   onDurationChange,
   onActiveVerseChange,
   onPlayingChange,
+  onBufferingChange,
   onPrevChapter,
   onEndedNext,
   onChapterDownloaded,
@@ -119,6 +121,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [trackSrc, setTrackSrc] = useState<{ key: string; url: string } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [buffering, setBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume] = useState(1);
@@ -134,6 +137,13 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const lastSeekSeqRef = useRef<number>(0);
   const lastActiveVerseRef = useRef<number | null>(null);
   const lastMediaPosPushRef = useRef<number>(0);
+  const wantedPlayingRef = useRef<boolean>(false);
+  const lastTimeAdvanceAtRef = useRef<number>(0);
+  const lastObservedTimeRef = useRef<number>(0);
+  const retryCountRef = useRef<number>(0);
+  const retryTimerRef = useRef<number | null>(null);
+  const resumeAtSecRef = useRef<number | null>(null);
+  const bufferingRef = useRef<boolean>(false);
   const onPrevChapterRef = useRef(onPrevChapter);
   const onEndedNextRef = useRef(onEndedNext);
   const onCloseRef = useRef(onClose);
@@ -164,6 +174,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   useEffect(() => {
     playingRef.current = playing;
   }, [playing]);
+  useEffect(() => {
+    bufferingRef.current = buffering;
+    onBufferingChange?.(buffering);
+  }, [buffering, onBufferingChange]);
 
   const trackKey = `${currentVersionId}:${bookNr}:${chapter}`;
   const srcUrl = trackSrc?.key === trackKey ? trackSrc.url : "";
@@ -250,14 +264,63 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       });
   };
 
+  const clearRetryTimer = () => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  };
+
+  const recoverStalledStream = (reason: "stall" | "online" | "error") => {
+    if (!visible || !audio || audio.downloaded) return;
+    if (audio.book_nr !== bookNr || audio.chapter !== chapter) return;
+    if (reason === "online") {
+      retryCountRef.current = 0;
+    } else if (retryCountRef.current >= 5) {
+      setBuffering(false);
+      setLoading(false);
+      setError(t("audio.errRemoteOffline"));
+      return;
+    }
+
+    const saved = audioRef.current?.currentTime;
+    resumeAtSecRef.current =
+      typeof saved === "number" && Number.isFinite(saved) && saved > 0
+        ? saved
+        : currentTimeRef.current;
+
+    retryCountRef.current += 1;
+    const attempt = retryCountRef.current;
+    lastTimeAdvanceAtRef.current = Date.now();
+    setError(null);
+    setBuffering(true);
+    setLoading(true);
+    pendingAutoPlayKeyRef.current = trackKey;
+    setTrackSrc((prev) => {
+      if (!prev || prev.key !== trackKey) return prev;
+      const base = prev.url.replace(/([?&])r=\d+(&?)/g, (_, p1, p2) =>
+        p2 ? p1 : "",
+      );
+      const sep = base.includes("?") ? "&" : "?";
+      return { key: trackKey, url: `${base}${sep}r=${attempt}` };
+    });
+  };
+
   useEffect(() => {
     let cancelled = false;
+    clearRetryTimer();
+    retryCountRef.current = 0;
+    resumeAtSecRef.current = null;
+    lastObservedTimeRef.current = 0;
+    lastTimeAdvanceAtRef.current = Date.now();
+    setBuffering(false);
     setError(null);
     setCurrentTime(0);
     setDuration(0);
     onDurationChange?.(0);
 
     if (!visible) {
+      wantedPlayingRef.current = false;
       setTrackSrc(null);
       return;
     }
@@ -300,9 +363,39 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   useEffect(() => {
     if (autoPlaySignal > lastSignalRef.current && visible) {
       lastSignalRef.current = autoPlaySignal;
+      wantedPlayingRef.current = true;
       pendingAutoPlayKeyRef.current = trackKey;
     }
   }, [autoPlaySignal, visible, trackKey]);
+
+  // Surveillance de blocage réseau (connexion instable) : relance automatiquement le flux au même endroit
+  useEffect(() => {
+    if (!visible || !playing || !audio || audio.downloaded) return;
+    const id = window.setInterval(() => {
+      const el = audioRef.current;
+      if (!el || el.paused || el.ended) return;
+      const stalledForMs = Date.now() - lastTimeAdvanceAtRef.current;
+      const thresholdMs = 7000 + retryCountRef.current * 4000;
+      if (el.readyState < 3 && stalledForMs > thresholdMs) {
+        recoverStalledStream("stall");
+      }
+    }, 2000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, playing, audio?.downloaded, audio?.book_nr, audio?.chapter, trackKey]);
+
+  // Reconnexion automatique dès que le réseau revient
+  useEffect(() => {
+    if (!visible || !audio || audio.downloaded) return;
+    const handleOnline = () => {
+      if (wantedPlayingRef.current || error) {
+        recoverStalledStream("online");
+      }
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, audio?.downloaded, audio?.book_nr, audio?.chapter, trackKey, error]);
 
   useEffect(() => {
     if (!visible || !trackSrc || !srcUrl || pendingAutoPlayKeyRef.current !== trackSrc.key) return;
@@ -574,6 +667,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   // Nettoyage du widget si le lecteur est démonté
   useEffect(() => {
     return () => {
+      clearRetryTimer();
       endChapterTransition();
       try {
         window.SelaAndroidMedia?.stop();
@@ -682,12 +776,42 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         src={srcUrl || undefined}
         preload="auto"
         onLoadStart={() => setLoading(true)}
+        onWaiting={() => {
+          if (
+            playingRef.current ||
+            wantedPlayingRef.current ||
+            pendingAutoPlayKeyRef.current === trackKey
+          ) {
+            setBuffering(true);
+            setLoading(true);
+          }
+        }}
+        onStalled={() => {
+          if (playingRef.current || wantedPlayingRef.current) {
+            setBuffering(true);
+          }
+        }}
+        onPlaying={() => {
+          clearRetryTimer();
+          retryCountRef.current = 0;
+          lastTimeAdvanceAtRef.current = Date.now();
+          setBuffering(false);
+          setLoading(false);
+          setError(null);
+        }}
+        onCanPlayThrough={() => {
+          setBuffering(false);
+          setLoading(false);
+        }}
         onLoadedData={() => {
           setLoading(false);
           tryPendingAutoPlay();
         }}
         onCanPlay={(e) => {
           setLoading(false);
+          if (e.currentTarget.readyState >= 3) {
+            setBuffering(false);
+          }
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) {
             setDuration(d);
@@ -709,6 +833,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }}
         onPlay={(e) => {
           endChapterTransition();
+          wantedPlayingRef.current = true;
+          lastTimeAdvanceAtRef.current = Date.now();
           e.currentTarget.playbackRate = playbackRate;
           setPlaying(true);
           const d = e.currentTarget.duration;
@@ -719,10 +845,16 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           );
         }}
         onPause={(e) => {
-          // Ne pas couper le ForegroundService / WakeLock pendant l'enchaînement automatique vers le chapitre suivant
-          if ((e.currentTarget.ended && autoAdvance) || transitioningNextRef.current) {
+          // Ne pas couper le ForegroundService / WakeLock pendant l'enchaînement automatique ou une reconnexion réseau
+          if (
+            (e.currentTarget.ended && autoAdvance) ||
+            transitioningNextRef.current ||
+            resumeAtSecRef.current !== null
+          ) {
             return;
           }
+          wantedPlayingRef.current = false;
+          setBuffering(false);
           setPlaying(false);
           const d = e.currentTarget.duration;
           pushNativeMediaState(
@@ -734,6 +866,14 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         onTimeUpdate={(e) => {
           const tNow = e.currentTarget.currentTime;
           setCurrentTime(tNow);
+          if (Math.abs(tNow - lastObservedTimeRef.current) > 0.04) {
+            lastObservedTimeRef.current = tNow;
+            lastTimeAdvanceAtRef.current = Date.now();
+            if (bufferingRef.current) {
+              setBuffering(false);
+              setLoading(false);
+            }
+          }
           const nowMs = Date.now();
           if (playingRef.current && nowMs - lastMediaPosPushRef.current > 5000) {
             lastMediaPosPushRef.current = nowMs;
@@ -745,7 +885,16 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           setDuration(d);
           onDurationChange?.(d);
           e.currentTarget.playbackRate = playbackRate;
-          if (
+          if (d > 0 && resumeAtSecRef.current !== null) {
+            const targetSec = Math.min(Math.max(0, d - 0.5), Math.max(0, resumeAtSecRef.current));
+            resumeAtSecRef.current = null;
+            e.currentTarget.currentTime = targetSec;
+            setCurrentTime(targetSec);
+            lastObservedTimeRef.current = targetSec;
+            if (wantedPlayingRef.current) {
+              pendingAutoPlayKeyRef.current = trackKey;
+            }
+          } else if (
             d > 0 &&
             trackSrc &&
             pendingSeekVerseRef.current?.key === trackSrc.key
@@ -766,18 +915,39 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           tryPendingAutoPlay();
         }}
         onEnded={() => {
+          clearRetryTimer();
+          setBuffering(false);
           if (autoAdvance) {
             beginChapterTransition();
             pushNativeMediaState(true, 0, durationRef.current);
             onEndedNextRef.current();
           } else {
             endChapterTransition();
+            wantedPlayingRef.current = false;
             setPlaying(false);
             pushNativeMediaState(false, durationRef.current, durationRef.current);
           }
         }}
         onError={() => {
+          if (
+            srcUrl &&
+            audio &&
+            !audio.downloaded &&
+            wantedPlayingRef.current &&
+            retryCountRef.current < 3
+          ) {
+            const delayMs = 2500 * (retryCountRef.current + 1);
+            setBuffering(true);
+            setLoading(true);
+            clearRetryTimer();
+            retryTimerRef.current = window.setTimeout(() => {
+              retryTimerRef.current = null;
+              recoverStalledStream("error");
+            }, delayMs);
+            return;
+          }
           endChapterTransition();
+          setBuffering(false);
           setLoading(false);
           setPlaying(false);
           if (srcUrl) {
@@ -812,7 +982,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             }}
             aria-label={playing ? "Pause" : "Lire"}
           >
-            {playing ? (
+            {buffering ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : playing ? (
               <Pause className="h-3.5 w-3.5 fill-current" />
             ) : (
               <Play className="h-3.5 w-3.5 translate-x-0.5 fill-current" />
@@ -907,7 +1079,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               style={{ color: "var(--text-primary)" }}
               aria-label={playing ? t("audio.pause") : t("audio.play")}
             >
-              {loading && playing ? (
+              {buffering || (loading && playing) ? (
                 <Loader2 className="h-5 w-5 animate-spin" />
               ) : playing ? (
                 <Pause className="h-6 w-6 fill-current" />
