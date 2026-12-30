@@ -3,13 +3,99 @@ use crate::error::AppError;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 use uuid::Uuid;
+
+pub const AI_SEARCH_CACHE_TTL_SECS: i64 = 600;
+pub const AI_SEARCH_CACHE_MAX_ENTRIES: usize = 500;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AiSearchPassage {
+    pub book_nr: u32,
+    pub book_name: String,
+    pub chapter: u32,
+    pub verse: u32,
+    pub end_verse: Option<u32>,
+    pub reference: String,
+    pub reason: String,
+    pub text: String,
+    pub testament: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct CachedAiSearchEntry {
+    pub summary: String,
+    pub passages: Vec<AiSearchPassage>,
+    pub model: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Default)]
+pub struct AiSearchCache {
+    entries: RwLock<HashMap<String, CachedAiSearchEntry>>,
+    hits: AtomicU64,
+    misses: AtomicU64,
+}
+
+impl AiSearchCache {
+    pub fn get(&self, key: &str) -> Option<CachedAiSearchEntry> {
+        let now = Utc::now();
+        if let Ok(g) = self.entries.read() {
+            if let Some(entry) = g.get(key) {
+                if entry.expires_at > now {
+                    self.hits.fetch_add(1, Ordering::Relaxed);
+                    return Some(entry.clone());
+                }
+            }
+        }
+        self.misses.fetch_add(1, Ordering::Relaxed);
+        None
+    }
+
+    pub fn insert(&self, key: String, summary: String, passages: Vec<AiSearchPassage>, model: String) {
+        let now = Utc::now();
+        if let Ok(mut g) = self.entries.write() {
+            if g.len() >= AI_SEARCH_CACHE_MAX_ENTRIES {
+                g.retain(|_, v| v.expires_at > now);
+                if g.len() >= AI_SEARCH_CACHE_MAX_ENTRIES {
+                    let drop_keys: Vec<String> = g.keys().take(AI_SEARCH_CACHE_MAX_ENTRIES / 2).cloned().collect();
+                    for k in drop_keys {
+                        g.remove(&k);
+                    }
+                }
+            }
+            g.insert(
+                key,
+                CachedAiSearchEntry {
+                    summary,
+                    passages,
+                    model,
+                    expires_at: now + chrono::Duration::seconds(AI_SEARCH_CACHE_TTL_SECS),
+                },
+            );
+        }
+    }
+
+    pub fn stats(&self) -> (usize, u64, u64) {
+        let len = self.entries.read().map(|g| g.len()).unwrap_or(0);
+        (
+            len,
+            self.hits.load(Ordering::Relaxed),
+            self.misses.load(Ordering::Relaxed),
+        )
+    }
+}
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
     pub config: Arc<Config>,
+    pub http_client: reqwest::Client,
+    pub bible_db: Option<bible_core::db::Database>,
+    pub ai_search_cache: Arc<AiSearchCache>,
+    pub started_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]

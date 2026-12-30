@@ -10,9 +10,10 @@ use crate::importer::{
     install_catalog_version_with_progress, new_version_install_state,
 };
 use crate::{
-    AiConversationRecord, AiProjectRecord, AiStudyRequest, AiTestRequest, BookmarkInput,
-    DesktopMediaCallback, DesktopMediaState, DesktopShowWindowCallback, PreferencesMap,
-    SharedDownloadState, SharedVersionInstallState, VerseTimestampInput,
+    AiConversationRecord, AiProjectRecord, AiStudyRequest, AiTestRequest, BookInfo, BookmarkInput,
+    ChapterResponse, DesktopMediaCallback, DesktopMediaState, DesktopShowWindowCallback,
+    PreferencesMap, SharedDownloadState, SharedVersionInstallState, VerseTimestamp,
+    VerseTimestampInput, VersionInfo,
 };
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -22,11 +23,54 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
+use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::ServeDir;
+
+const MAX_CACHE_ENTRIES: usize = 2000;
+
+#[derive(Default)]
+pub struct PublicReadCache {
+    versions: RwLock<Option<Vec<VersionInfo>>>,
+    books: RwLock<HashMap<String, Vec<BookInfo>>>,
+    chapters: RwLock<HashMap<(String, u32, u32), ChapterResponse>>,
+    timestamps: RwLock<HashMap<(String, u32, u32), Vec<VerseTimestamp>>>,
+    hits: AtomicU64,
+    misses: AtomicU64,
+}
+
+impl PublicReadCache {
+    pub fn clear(&self) {
+        if let Ok(mut g) = self.versions.write() {
+            *g = None;
+        }
+        if let Ok(mut g) = self.books.write() {
+            g.clear();
+        }
+        if let Ok(mut g) = self.chapters.write() {
+            g.clear();
+        }
+        if let Ok(mut g) = self.timestamps.write() {
+            g.clear();
+        }
+    }
+
+    pub fn stats(&self) -> (u64, u64, usize, usize) {
+        let ch = self.chapters.read().map(|g| g.len()).unwrap_or(0);
+        let ts = self.timestamps.read().map(|g| g.len()).unwrap_or(0);
+        (
+            self.hits.load(Ordering::Relaxed),
+            self.misses.load(Ordering::Relaxed),
+            ch,
+            ts,
+        )
+    }
+}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -35,6 +79,18 @@ pub struct AppState {
     pub version_install: SharedVersionInstallState,
     pub on_desktop_media: Option<DesktopMediaCallback>,
     pub on_desktop_show: Option<DesktopShowWindowCallback>,
+    pub cache: Arc<PublicReadCache>,
+    pub public_web: bool,
+}
+
+fn with_public_cache(mut resp: Response, public_web: bool) -> Response {
+    if public_web && resp.status().is_success() {
+        resp.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=3600, stale-while-revalidate=86400"),
+        );
+    }
+    resp
 }
 
 #[derive(Debug, Deserialize)]
@@ -143,8 +199,22 @@ fn api_error(status: StatusCode, msg: impl std::fmt::Display) -> Response {
 }
 
 async fn handle_versions(State(state): State<AppState>) -> Response {
-    match state.db.get_versions() {
-        Ok(list) => Json(list).into_response(),
+    if let Ok(g) = state.cache.versions.read() {
+        if let Some(list) = g.as_ref() {
+            state.cache.hits.fetch_add(1, Ordering::Relaxed);
+            return with_public_cache(Json(list.clone()).into_response(), state.public_web);
+        }
+    }
+    state.cache.misses.fetch_add(1, Ordering::Relaxed);
+    let db = state.db.clone();
+    match tokio::task::spawn_blocking(move || db.get_versions()).await {
+        Ok(Ok(list)) => {
+            if let Ok(mut g) = state.cache.versions.write() {
+                *g = Some(list.clone());
+            }
+            with_public_cache(Json(list).into_response(), state.public_web)
+        }
+        Ok(Err(e)) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
@@ -186,7 +256,10 @@ async fn handle_install_version(
     )
     .await
     {
-        Ok(v) => (StatusCode::CREATED, Json(v)).into_response(),
+        Ok(v) => {
+            state.cache.clear();
+            (StatusCode::CREATED, Json(v)).into_response()
+        }
         Err(e) => api_error(StatusCode::BAD_GATEWAY, e),
     }
 }
@@ -220,35 +293,83 @@ async fn handle_delete_version(
     Path(id): Path<String>,
 ) -> Response {
     match state.db.delete_version(&id) {
-        Ok(deleted) => Json(json!({ "deleted": deleted })).into_response(),
+        Ok(deleted) => {
+            state.cache.clear();
+            Json(json!({ "deleted": deleted })).into_response()
+        }
         Err(e) => api_error(StatusCode::BAD_REQUEST, e),
     }
 }
 
 async fn handle_books(State(state): State<AppState>, Query(q): Query<BooksQuery>) -> Response {
     let version = q.version.unwrap_or_else(|| "ls1910".to_string());
-    match state.db.get_books(&version) {
-        Ok(list) => Json(list).into_response(),
+    if let Ok(g) = state.cache.books.read() {
+        if let Some(list) = g.get(&version) {
+            state.cache.hits.fetch_add(1, Ordering::Relaxed);
+            return with_public_cache(Json(list.clone()).into_response(), state.public_web);
+        }
+    }
+    state.cache.misses.fetch_add(1, Ordering::Relaxed);
+    let db = state.db.clone();
+    let v_key = version.clone();
+    match tokio::task::spawn_blocking(move || db.get_books(&v_key)).await {
+        Ok(Ok(list)) => {
+            if let Ok(mut g) = state.cache.books.write() {
+                if g.len() > 200 {
+                    g.clear();
+                }
+                g.insert(version, list.clone());
+            }
+            with_public_cache(Json(list).into_response(), state.public_web)
+        }
+        Ok(Err(e)) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
 async fn handle_chapter(State(state): State<AppState>, Query(q): Query<ChapterQuery>) -> Response {
     let version = q.version.unwrap_or_else(|| "ls1910".to_string());
-    match state.db.get_chapter(&version, q.book, q.chapter) {
-        Ok(ch) => Json(ch).into_response(),
-        Err(e) => api_error(StatusCode::NOT_FOUND, e),
+    let key = (version.clone(), q.book, q.chapter);
+    if let Ok(g) = state.cache.chapters.read() {
+        if let Some(ch) = g.get(&key) {
+            state.cache.hits.fetch_add(1, Ordering::Relaxed);
+            return with_public_cache(Json(ch.clone()).into_response(), state.public_web);
+        }
+    }
+    state.cache.misses.fetch_add(1, Ordering::Relaxed);
+    let db = state.db.clone();
+    let (v, b, c) = (version, q.book, q.chapter);
+    match tokio::task::spawn_blocking(move || db.get_chapter(&v, b, c)).await {
+        Ok(Ok(ch)) => {
+            if let Ok(mut g) = state.cache.chapters.write() {
+                if g.len() >= MAX_CACHE_ENTRIES {
+                    let drop_keys: Vec<_> = g.keys().take(MAX_CACHE_ENTRIES / 2).cloned().collect();
+                    for k in drop_keys {
+                        g.remove(&k);
+                    }
+                }
+                g.insert(key, ch.clone());
+            }
+            with_public_cache(Json(ch).into_response(), state.public_web)
+        }
+        Ok(Err(e)) => api_error(StatusCode::NOT_FOUND, e),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
 
 async fn handle_search(State(state): State<AppState>, Query(q): Query<SearchQuery>) -> Response {
     let version = q.version.unwrap_or_else(|| "ls1910".to_string());
-    let limit = q.limit.unwrap_or(60);
-    match state
-        .db
-        .search_verses(&version, &q.q, q.testament.as_deref(), limit)
+    let limit = q.limit.unwrap_or(60).min(120);
+    let db = state.db.clone();
+    let query_s = q.q;
+    let testament = q.testament;
+    match tokio::task::spawn_blocking(move || {
+        db.search_verses(&version, &query_s, testament.as_deref(), limit)
+    })
+    .await
     {
-        Ok(res) => Json(res).into_response(),
+        Ok(Ok(res)) => Json(res).into_response(),
+        Ok(Err(e)) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
@@ -258,12 +379,15 @@ async fn handle_cross_references(
     Query(q): Query<CrossRefsQuery>,
 ) -> Response {
     let version = q.version.unwrap_or_else(|| "ls1910".to_string());
-    let limit = q.limit.unwrap_or(25);
-    match state
-        .db
-        .get_cross_references(&version, q.book, q.chapter, q.verse, limit)
+    let limit = q.limit.unwrap_or(25).min(100);
+    let db = state.db.clone();
+    match tokio::task::spawn_blocking(move || {
+        db.get_cross_references(&version, q.book, q.chapter, q.verse, limit)
+    })
+    .await
     {
-        Ok(list) => Json(list).into_response(),
+        Ok(Ok(list)) => with_public_cache(Json(list).into_response(), state.public_web),
+        Ok(Err(e)) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
@@ -273,12 +397,15 @@ async fn handle_chapter_cross_references(
     Query(q): Query<ChapterCrossRefsQuery>,
 ) -> Response {
     let version = q.version.unwrap_or_else(|| "ls1910".to_string());
-    let limit = q.limit.unwrap_or(12);
-    match state
-        .db
-        .get_chapter_cross_references(&version, q.book, q.chapter, limit)
+    let limit = q.limit.unwrap_or(12).min(60);
+    let db = state.db.clone();
+    match tokio::task::spawn_blocking(move || {
+        db.get_chapter_cross_references(&version, q.book, q.chapter, limit)
+    })
+    .await
     {
-        Ok(list) => Json(list).into_response(),
+        Ok(Ok(list)) => with_public_cache(Json(list).into_response(), state.public_web),
+        Ok(Err(e)) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
@@ -361,14 +488,17 @@ async fn handle_download_chapter(
 ) -> Response {
     let version = body.version_id.unwrap_or_else(|| "ls1910".to_string());
     match download_chapter_for_version(&state.db, &version, body.book_nr, body.chapter).await {
-        Ok((_path, size_bytes)) => Json(json!({
-            "version_id": version,
-            "book_nr": body.book_nr,
-            "chapter": body.chapter,
-            "downloaded": true,
-            "size_bytes": size_bytes
-        }))
-        .into_response(),
+        Ok((_path, size_bytes)) => {
+            state.cache.clear();
+            Json(json!({
+                "version_id": version,
+                "book_nr": body.book_nr,
+                "chapter": body.chapter,
+                "downloaded": true,
+                "size_bytes": size_bytes
+            }))
+            .into_response()
+        }
         Err(e) => api_error(StatusCode::BAD_GATEWAY, e),
     }
 }
@@ -408,7 +538,10 @@ async fn handle_delete_book_audio(
 ) -> Response {
     let version = q.version.unwrap_or_else(|| "ls1910".to_string());
     match delete_book_audio_for_version(&state.db, &version, book_nr) {
-        Ok(removed) => Json(json!({ "removed": removed })).into_response(),
+        Ok(removed) => {
+            state.cache.clear();
+            Json(json!({ "removed": removed })).into_response()
+        }
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
@@ -542,7 +675,10 @@ async fn handle_import_timestamps(
     Json(body): Json<ImportTimestampsBody>,
 ) -> Response {
     match state.db.save_verse_timestamps(&body.items) {
-        Ok(imported) => Json(json!({ "imported": imported })).into_response(),
+        Ok(imported) => {
+            state.cache.clear();
+            Json(json!({ "imported": imported })).into_response()
+        }
         Err(e) => api_error(StatusCode::BAD_REQUEST, e),
     }
 }
@@ -551,8 +687,30 @@ async fn handle_get_chapter_timestamps(
     State(state): State<AppState>,
     Path((version_id, book_nr, chapter)): Path<(String, u32, u32)>,
 ) -> Response {
-    match state.db.get_chapter_timestamps(&version_id, book_nr, chapter) {
-        Ok(items) => Json(items).into_response(),
+    let key = (version_id.trim().to_ascii_lowercase(), book_nr, chapter);
+    if let Ok(g) = state.cache.timestamps.read() {
+        if let Some(items) = g.get(&key) {
+            state.cache.hits.fetch_add(1, Ordering::Relaxed);
+            return with_public_cache(Json(items.clone()).into_response(), state.public_web);
+        }
+    }
+    state.cache.misses.fetch_add(1, Ordering::Relaxed);
+    let db = state.db.clone();
+    let v = key.0.clone();
+    match tokio::task::spawn_blocking(move || db.get_chapter_timestamps(&v, book_nr, chapter)).await {
+        Ok(Ok(items)) => {
+            if let Ok(mut g) = state.cache.timestamps.write() {
+                if g.len() >= MAX_CACHE_ENTRIES {
+                    let drop_keys: Vec<_> = g.keys().take(MAX_CACHE_ENTRIES / 2).cloned().collect();
+                    for k in drop_keys {
+                        g.remove(&k);
+                    }
+                }
+                g.insert(key, items.clone());
+            }
+            with_public_cache(Json(items).into_response(), state.public_web)
+        }
+        Ok(Err(e)) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
@@ -689,6 +847,8 @@ pub fn build_public_web_bible_router(db: Database) -> Router {
         version_install: new_version_install_state(),
         on_desktop_media: None,
         on_desktop_show: None,
+        cache: Arc::new(PublicReadCache::default()),
+        public_web: true,
     };
     Router::new()
         .route("/api/health", get(|| async { Json(json!({ "ok": true })) }))
@@ -742,6 +902,8 @@ pub fn build_api_router_with_desktop_hooks(
         version_install: new_version_install_state(),
         on_desktop_media,
         on_desktop_show,
+        cache: Arc::new(PublicReadCache::default()),
+        public_web: false,
     };
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -831,6 +993,8 @@ pub async fn spawn_audio_server(db: Database) -> anyhow::Result<u16> {
         version_install: new_version_install_state(),
         on_desktop_media: None,
         on_desktop_show: None,
+        cache: Arc::new(PublicReadCache::default()),
+        public_web: false,
     };
     let cors = CorsLayer::new()
         .allow_origin(Any)

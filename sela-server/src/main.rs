@@ -1,3 +1,4 @@
+mod admin;
 mod ai_gateway;
 mod auth;
 mod billing;
@@ -8,14 +9,16 @@ mod state;
 mod sync;
 
 use crate::config::Config;
-use crate::state::AppState;
+use crate::state::{AiSearchCache, AppState};
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{HeaderValue, Method};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use chrono::Utc;
 use sqlx::postgres::PgPoolOptions;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 use tower_http::cors::{Any, CorsLayer};
 use tracing_subscriber::EnvFilter;
 
@@ -38,18 +41,57 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Arc::new(Config::from_env()?);
 
-    tracing::info!("Connexion à PostgreSQL...");
+    tracing::info!("Connexion à PostgreSQL (pool max 50)...");
     let pool = PgPoolOptions::new()
-        .max_connections(15)
+        .max_connections(50)
+        .min_connections(4)
+        .acquire_timeout(Duration::from_secs(10))
+        .idle_timeout(Duration::from_secs(300))
+        .max_lifetime(Duration::from_secs(1800))
         .connect(&config.database_url)
         .await?;
 
     tracing::info!("Application des migrations PostgreSQL...");
     sqlx::migrate!("./migrations").run(&pool).await?;
 
+    let http_client = reqwest::Client::builder()
+        .pool_max_idle_per_host(32)
+        .tcp_keepalive(Duration::from_secs(60))
+        .timeout(Duration::from_secs(30))
+        .build()?;
+
+    let bible_dir = std::env::var("BIBLE_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
+    let bible_db_path = std::path::Path::new(&bible_dir).join("bible.sqlite");
+    let bible_db = if bible_db_path.is_file() {
+        match bible_core::db::Database::open(&bible_dir) {
+            Ok(db) => {
+                tracing::info!("API biblique publique activée depuis {:?}", bible_db_path);
+                Some(db)
+            }
+            Err(err) => {
+                tracing::warn!(
+                    "Impossible d'ouvrir {:?} pour l'API biblique publique : {}",
+                    bible_db_path,
+                    err
+                );
+                None
+            }
+        }
+    } else {
+        tracing::warn!(
+            "Fichier {:?} absent : API biblique publique désactivée.",
+            bible_db_path
+        );
+        None
+    };
+
     let state = AppState {
         pool,
         config: Arc::clone(&config),
+        http_client,
+        bible_db: bible_db.clone(),
+        ai_search_cache: Arc::new(AiSearchCache::default()),
+        started_at: Utc::now(),
     };
 
     let cors = if config.cors_origin.trim() == "*" {
@@ -82,6 +124,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/auth/change-pin", post(auth::change_pin))
         .route("/api/v1/ai/models", get(ai_gateway::list_models))
         .route("/api/v1/ai/study", post(ai_gateway::ai_study))
+        .route("/api/v1/ai/search", post(ai_gateway::ai_search))
         .route("/api/v1/sync/push", post(sync::push_sync))
         .route("/api/v1/sync/pull", get(sync::pull_sync))
         .route("/api/v1/billing/plans", get(billing::list_plans))
@@ -97,32 +140,32 @@ async fn main() -> anyhow::Result<()> {
             "/api/v1/billing/webhooks/mobile-money",
             post(billing::webhook_mobile_money),
         )
+        .route("/api/v1/admin/login", post(admin::admin_login))
+        .route("/api/v1/admin/overview", get(admin::admin_overview))
+        .route("/api/v1/admin/users", get(admin::admin_list_users))
         .route("/api/v1/admin/users/grant-plan", post(billing::admin_grant_plan))
+        .route(
+            "/api/v1/admin/users/{id}/status",
+            post(admin::admin_update_user_status),
+        )
+        .route(
+            "/api/v1/admin/subscriptions",
+            get(admin::admin_list_subscriptions),
+        )
+        .route(
+            "/api/v1/admin/subscriptions/{id}/status",
+            post(admin::admin_update_subscription_status),
+        )
+        .route("/api/v1/admin/plans", get(admin::admin_list_plans))
+        .route("/api/v1/admin/plans/{id}", put(admin::admin_update_plan))
+        .route("/api/v1/admin/ai-logs", get(admin::admin_list_ai_logs))
+        .route("/api/v1/admin/system", get(admin::admin_system_info))
         .route("/api/v1/catalog/assets", get(catalog::list_catalog_assets))
         .with_state(state);
 
-    let bible_dir = std::env::var("BIBLE_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
-    let bible_db_path = std::path::Path::new(&bible_dir).join("bible.sqlite");
-    let app = if bible_db_path.is_file() {
-        match bible_core::db::Database::open(&bible_dir) {
-            Ok(bible_db) => {
-                tracing::info!("API biblique publique activée depuis {:?}", bible_db_path);
-                app.merge(bible_core::server::build_public_web_bible_router(bible_db))
-            }
-            Err(err) => {
-                tracing::warn!(
-                    "Impossible d'ouvrir {:?} pour l'API biblique publique : {}",
-                    bible_db_path,
-                    err
-                );
-                app
-            }
-        }
+    let app = if let Some(db) = bible_db {
+        app.merge(bible_core::server::build_public_web_bible_router(db))
     } else {
-        tracing::warn!(
-            "Fichier {:?} absent : API biblique publique désactivée.",
-            bible_db_path
-        );
         app
     };
 
@@ -240,5 +283,27 @@ mod tests {
         assert!(resolve_billing_duration(0).is_err());
         assert!(resolve_billing_duration(2).is_err());
         assert!(resolve_billing_duration(36).is_err());
+    }
+
+    #[test]
+    fn test_admin_auth_and_ai_search_parser() {
+        use super::admin::{constant_time_eq, issue_admin_token, verify_admin_token};
+        use super::ai_gateway::parse_ai_search_json;
+
+        assert!(constant_time_eq("secret-123", "secret-123"));
+        assert!(!constant_time_eq("secret-123", "secret-124"));
+        assert!(!constant_time_eq("", ""));
+
+        let secret = "admin-test-jwt-secret-key-at-least-32-chars";
+        let tok = issue_admin_token(secret).unwrap();
+        let claims = verify_admin_token(secret, &tok).unwrap();
+        assert_eq!(claims.role, "admin");
+
+        let fenced = "```json\n{\"summary\":\"Paix en Dieu\",\"passages\":[{\"book_nr\":50,\"chapter\":4,\"verse\":6,\"end_verse\":7,\"reference\":\"Philippiens 4:6-7\",\"reason\":\"Surmonter l'angoisse\"},{\"book_nr\":99,\"chapter\":1,\"verse\":1}]}\n```";
+        let (summary, passages) = parse_ai_search_json(fenced).unwrap();
+        assert_eq!(summary, "Paix en Dieu");
+        assert_eq!(passages.len(), 1);
+        assert_eq!(passages[0].0, 50);
+        assert_eq!(passages[0].3, Some(7));
     }
 }

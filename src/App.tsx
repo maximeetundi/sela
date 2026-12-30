@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "./components/Icons";
+import { AdminDashboard } from "./components/AdminDashboard";
 import { AiSettingsModal } from "./components/AiSettingsModal";
 import { AiDisplayMode, AiStudyModal, AiStudyTarget } from "./components/AiStudyModal";
 import { AudioPlayer } from "./components/AudioPlayer";
@@ -2010,6 +2011,10 @@ export default function App() {
     if (isAiPageOpen) setAiStudyTarget(null);
   }, [isAiPageOpen]);
 
+  if (isWebRuntime() && typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) {
+    return <AdminDashboard />;
+  }
+
   if (showLanding && isWebRuntime()) {
     return (
       <I18nProvider lang={uiLanguage} onChangeLang={handleChangeUiLanguage}>
@@ -2421,6 +2426,9 @@ export default function App() {
         open={searchOpen}
         versionId={currentVersion}
         versionShortName={activeVersionShort}
+        isSignedIn={Boolean(cloudSession)}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onQuotaUpdated={setCloudQuota}
         onJump={(b, c, v) => handleJumpVerse(b, c, v, false)}
         onClose={() => setSearchOpen(false)}
       />

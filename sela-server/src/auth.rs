@@ -197,6 +197,18 @@ pub fn verify_pin_hash(pin: &str, hash: &str) -> bool {
         .is_ok()
 }
 
+pub async fn hash_pin_async(pin: String) -> Result<String, AppError> {
+    tokio::task::spawn_blocking(move || hash_pin(&pin))
+        .await
+        .map_err(|_| AppError::internal("Erreur interne de hachage."))?
+}
+
+pub async fn verify_pin_hash_async(pin: String, hash: String) -> bool {
+    tokio::task::spawn_blocking(move || verify_pin_hash(&pin, &hash))
+        .await
+        .unwrap_or(false)
+}
+
 pub fn issue_access_token(
     jwt_secret: &str,
     user_id: Uuid,
@@ -230,7 +242,13 @@ pub fn verify_access_token(jwt_secret: &str, token: &str) -> Result<Claims, AppE
     .map_err(|_| AppError::unauthorized("Jeton d'accès invalide ou expiré."))
 }
 
-async fn send_otp_email(config: &Config, to_email: &str, code: &str, exists: bool) -> Result<(), AppError> {
+async fn send_otp_email(
+    config: &Config,
+    http_client: &reqwest::Client,
+    to_email: &str,
+    code: &str,
+    exists: bool,
+) -> Result<(), AppError> {
     let from = config.parse_from_address()?;
     let to = to_email
         .parse::<lettre::message::Mailbox>()
@@ -257,11 +275,6 @@ async fn send_otp_email(config: &Config, to_email: &str, code: &str, exists: boo
              </div>"
         );
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(15))
-            .build()
-            .map_err(|e| AppError::internal(format!("Impossible d'initialiser le client HTTP Brevo : {e}")))?;
-
         let payload = serde_json::json!({
             "sender": {
                 "name": from.name.clone().unwrap_or_else(|| "Sela Bible Support".to_string()),
@@ -273,10 +286,11 @@ async fn send_otp_email(config: &Config, to_email: &str, code: &str, exists: boo
             "htmlContent": html_body,
         });
 
-        let resp = client
+        let resp = http_client
             .post(&config.brevo_api_url)
             .header("api-key", &config.brevo_api_key)
             .header("accept", "application/json")
+            .timeout(std::time::Duration::from_secs(15))
             .json(&payload)
             .send()
             .await
@@ -520,7 +534,7 @@ pub async fn start_auth(
     .execute(&state.pool)
     .await?;
 
-    send_otp_email(&state.config, &email, &otp_code, exists).await?;
+    send_otp_email(&state.config, &state.http_client, &email, &otp_code, exists).await?;
 
     Ok(Json(StartAuthResponse {
         email,
@@ -579,7 +593,7 @@ pub async fn register(
 
     let display_name = validate_display_name(&req.display_name)?;
     consume_latest_otp(&state, &email, &req.otp).await?;
-    let pin_hash = hash_pin(pin)?;
+    let pin_hash = hash_pin_async(pin.to_string()).await?;
     let user_id = Uuid::new_v4();
 
     sqlx::query(
@@ -651,7 +665,7 @@ pub async fn login(
         }
     }
 
-    if !verify_pin_hash(pin, &user.pin_hash) {
+    if !verify_pin_hash_async(pin.to_string(), user.pin_hash.clone()).await {
         let next_attempts = user.failed_pin_attempts + 1;
         if next_attempts >= PIN_MAX_FAILED_ATTEMPTS {
             let lock_until = Utc::now() + Duration::minutes(PIN_LOCK_MINUTES);
@@ -719,7 +733,7 @@ pub async fn reset_pin(
         .ok_or_else(|| AppError::not_found("Aucun compte associé à cet e-mail."))?;
 
     consume_latest_otp(&state, &email, &req.otp).await?;
-    let pin_hash = hash_pin(new_pin)?;
+    let pin_hash = hash_pin_async(new_pin.to_string()).await?;
 
     sqlx::query(
         r#"
@@ -908,11 +922,11 @@ pub async fn change_pin(
         .await?
         .ok_or_else(|| AppError::unauthorized("Utilisateur introuvable."))?;
 
-    if !verify_pin_hash(current_pin, &pin_hash) {
+    if !verify_pin_hash_async(current_pin.to_string(), pin_hash).await {
         return Err(AppError::unauthorized("Code PIN actuel incorrect."));
     }
 
-    let next_hash = hash_pin(new_pin)?;
+    let next_hash = hash_pin_async(new_pin.to_string()).await?;
     sqlx::query(
         "UPDATE users SET pin_hash = $1, failed_pin_attempts = 0, locked_until = NULL, updated_at = NOW() WHERE id = $2",
     )

@@ -437,17 +437,14 @@ pub async fn start_checkout(
             "customer_email": user.email,
         });
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(45))
-            .build()
-            .map_err(|_| AppError::internal("Impossible d'initialiser le client HTTP SebPay."))?;
-
         let url = format!("{}/collections", state.config.sebpay_base_url);
-        let resp = client
+        let resp = state
+            .http_client
             .post(&url)
             .header("X-Public-Key", state.config.sebpay_public_key.trim())
             .header("X-Secret-Key", state.config.sebpay_secret_key.trim())
             .header("Content-Type", "application/json")
+            .timeout(std::time::Duration::from_secs(45))
             .json(&payload)
             .send()
             .await
@@ -648,19 +645,16 @@ async fn refresh_sebpay_subscription(
         _ => format!("SELA-{}", sub.id),
     };
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|_| AppError::internal("Client HTTP SebPay indisponible."))?;
-
     let url = format!(
         "{}/collections/{}",
         state.config.sebpay_base_url, external_ref
     );
-    let resp = match client
+    let resp = match state
+        .http_client
         .get(&url)
         .header("X-Public-Key", state.config.sebpay_public_key.trim())
         .header("X-Secret-Key", state.config.sebpay_secret_key.trim())
+        .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
     {
@@ -999,16 +993,9 @@ pub struct AdminGrantPlanResponse {
 
 pub async fn admin_grant_plan(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    _admin: crate::admin::AdminAuth,
     Json(req): Json<AdminGrantPlanRequest>,
 ) -> Result<Json<AdminGrantPlanResponse>, AppError> {
-    let provided = headers
-        .get("x-admin-key")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    if provided.is_empty() || provided != state.config.admin_api_key {
-        return Err(AppError::unauthorized("Clé administrateur invalide."));
-    }
 
     let email = normalize_email(&req.email)?;
     let plan_id = req.plan_id.trim();

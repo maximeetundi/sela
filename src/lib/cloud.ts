@@ -754,4 +754,299 @@ export const cloudApi = {
       mergedGoals: Array.from(goalMap.values()),
     };
   },
+
+  async aiSearch(payload: {
+    query: string;
+    version_id: string;
+    version_name: string;
+    scope: "all" | "AT" | "NT";
+    language: string;
+  }): Promise<AiSearchResponse> {
+    const res = await cloudFetch<AiSearchResponse>("/api/v1/ai/search", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (res.quota) saveStoredQuota(res.quota);
+    return res;
+  },
+};
+
+export interface AiSearchPassage {
+  book_nr: number;
+  book_name: string;
+  chapter: number;
+  verse: number;
+  end_verse: number | null;
+  reference: string;
+  reason: string;
+  text: string;
+  testament: string;
+}
+
+export interface AiSearchResponse {
+  summary: string;
+  passages: AiSearchPassage[];
+  cached: boolean;
+  model: string;
+  quota: CloudQuota;
+}
+
+const KEY_ADMIN_TOKEN = "sela.admin.token";
+
+export interface AdminOverview {
+  total_users: number;
+  active_users: number;
+  new_users_7d: number;
+  new_users_30d: number;
+  active_pro_users: number;
+  active_sessions: number;
+  paid_subscriptions: number;
+  pending_subscriptions: number;
+  failed_subscriptions: number;
+  revenue_xaf_total: number;
+  revenue_xaf_30d: number;
+  revenue_eur_cents_total: number;
+  revenue_eur_cents_30d: number;
+  ai_requests_today: number;
+  ai_requests_month: number;
+  ai_tokens_month: number;
+  ai_blocked_month: number;
+  daily_signups_14d: Array<{ day: string; count: number }>;
+  daily_ai_tokens_14d: Array<{ day: string; count: number }>;
+  top_ai_users: Array<{
+    user_id: string;
+    email: string;
+    display_name: string;
+    plan_id: string;
+    requests: number;
+    total_tokens: number;
+  }>;
+}
+
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  display_name: string;
+  plan_id: string;
+  plan_name: string;
+  monthly_tokens_limit: number;
+  plan_expires_at: string | null;
+  is_active: boolean;
+  failed_pin_attempts: number;
+  locked_until: string | null;
+  created_at: string;
+  last_login_at: string | null;
+  tokens_used_month: number;
+  requests_today: number;
+  active_sessions: number;
+}
+
+export interface AdminSubscriptionRow {
+  id: string;
+  user_id: string;
+  email: string;
+  display_name: string;
+  plan_id: string;
+  provider: string;
+  currency: string;
+  amount_minor: number;
+  duration_months: number;
+  duration_days: number;
+  external_ref: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminAiLogRow {
+  id: string;
+  user_id: string;
+  email: string;
+  tier: string;
+  provider: string;
+  model: string;
+  mode: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  blocked_by_guard: boolean;
+  created_at: string;
+}
+
+export interface AdminSystemInfo {
+  uptime_seconds: number;
+  pg_pool_size: number;
+  pg_pool_idle: number;
+  ai_search_cache_entries: number;
+  ai_search_cache_hits: number;
+  ai_search_cache_misses: number;
+  bible_db_loaded: boolean;
+  brevo_configured: boolean;
+  sebpay_configured: boolean;
+  ai_tiers: Array<{
+    id: string;
+    provider: string;
+    model: string;
+    configured: boolean;
+  }>;
+}
+
+export function getStoredAdminToken(): string {
+  try {
+    return sessionStorage.getItem(KEY_ADMIN_TOKEN) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setStoredAdminToken(token: string): void {
+  try {
+    if (token) sessionStorage.setItem(KEY_ADMIN_TOKEN, token);
+    else sessionStorage.removeItem(KEY_ADMIN_TOKEN);
+  } catch {
+    // ignore
+  }
+}
+
+async function adminFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getStoredAdminToken();
+  const base = getCloudServerUrl();
+  const headers = new Headers(init.headers || {});
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const res = await fetch(`${base}${path}`, { ...init, headers });
+  const text = await res.text();
+  let json: Record<string, unknown> | null = null;
+  try {
+    json = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+  } catch {
+    json = null;
+  }
+  if (!res.ok) {
+    if (res.status === 401 && path !== "/api/v1/admin/login") {
+      setStoredAdminToken("");
+    }
+    const msg =
+      (json?.error as string) ||
+      (json?.message as string) ||
+      `Erreur HTTP ${res.status}`;
+    throw new CloudApiError(msg, res.status);
+  }
+  return json as T;
+}
+
+export const adminApi = {
+  async login(adminKey: string): Promise<{ token: string; expires_in_seconds: number }> {
+    const res = await adminFetch<{ token: string; expires_in_seconds: number }>(
+      "/api/v1/admin/login",
+      {
+        method: "POST",
+        body: JSON.stringify({ admin_key: adminKey }),
+      },
+    );
+    setStoredAdminToken(res.token);
+    return res;
+  },
+
+  logout(): void {
+    setStoredAdminToken("");
+  },
+
+  overview(): Promise<AdminOverview> {
+    return adminFetch<AdminOverview>("/api/v1/admin/overview");
+  },
+
+  listUsers(params: { q?: string; plan?: string; status?: string; limit?: number; offset?: number }): Promise<{
+    users: AdminUserRow[];
+    total: number;
+  }> {
+    const sp = new URLSearchParams();
+    if (params.q) sp.set("q", params.q);
+    if (params.plan) sp.set("plan", params.plan);
+    if (params.status) sp.set("status", params.status);
+    sp.set("limit", String(params.limit ?? 50));
+    sp.set("offset", String(params.offset ?? 0));
+    return adminFetch(`/api/v1/admin/users?${sp.toString()}`);
+  },
+
+  grantPlan(payload: { email: string; plan_id: string; days: number }): Promise<{
+    ok: boolean;
+    user: CloudUser;
+    quota: CloudQuota;
+  }> {
+    return adminFetch("/api/v1/admin/users/grant-plan", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateUserStatus(
+    userId: string,
+    payload: { is_active?: boolean; unlock_pin?: boolean; revoke_sessions?: boolean },
+  ): Promise<{ ok: boolean }> {
+    return adminFetch(`/api/v1/admin/users/${encodeURIComponent(userId)}/status`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listSubscriptions(params: { status?: string; limit?: number; offset?: number }): Promise<{
+    subscriptions: AdminSubscriptionRow[];
+    total: number;
+  }> {
+    const sp = new URLSearchParams();
+    if (params.status) sp.set("status", params.status);
+    sp.set("limit", String(params.limit ?? 50));
+    sp.set("offset", String(params.offset ?? 0));
+    return adminFetch(`/api/v1/admin/subscriptions?${sp.toString()}`);
+  },
+
+  updateSubscriptionStatus(
+    subId: string,
+    status: "paid" | "failed" | "refunded" | "pending",
+  ): Promise<{ ok: boolean; status: string }> {
+    return adminFetch(`/api/v1/admin/subscriptions/${encodeURIComponent(subId)}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  listPlans(): Promise<BillingPlan[]> {
+    return adminFetch<BillingPlan[]>("/api/v1/admin/plans");
+  },
+
+  updatePlan(
+    planId: string,
+    payload: {
+      name: string;
+      description: string;
+      monthly_tokens: number;
+      daily_requests: number;
+      rpm_limit: number;
+      allowed_tiers: string[];
+      price_eur_cents: number;
+      price_xaf: number;
+      is_active: boolean;
+    },
+  ): Promise<BillingPlan> {
+    return adminFetch<BillingPlan>(`/api/v1/admin/plans/${encodeURIComponent(planId)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listAiLogs(params: { limit?: number; blocked_only?: boolean }): Promise<AdminAiLogRow[]> {
+    const sp = new URLSearchParams();
+    sp.set("limit", String(params.limit ?? 60));
+    if (params.blocked_only) sp.set("blocked_only", "true");
+    return adminFetch(`/api/v1/admin/ai-logs?${sp.toString()}`);
+  },
+
+  systemInfo(): Promise<AdminSystemInfo> {
+    return adminFetch<AdminSystemInfo>("/api/v1/admin/system");
+  },
 };

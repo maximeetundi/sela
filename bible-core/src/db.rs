@@ -6,7 +6,7 @@ use crate::{
 };
 use anyhow::{anyhow, Context, Result};
 use chrono::Utc;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -37,6 +37,18 @@ impl Database {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.busy_timeout(std::time::Duration::from_secs(10))?;
+        Ok(conn)
+    }
+
+    pub fn conn_readonly(&self) -> Result<Connection> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = match Connection::open_with_flags(&self.path, flags) {
+            Ok(c) => c,
+            Err(_) => return self.conn(),
+        };
+        let _ = conn.pragma_update(None, "query_only", "ON");
+        let _ = conn.pragma_update(None, "cache_size", -8000i32);
+        let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
         Ok(conn)
     }
 
@@ -337,7 +349,7 @@ impl Database {
     }
 
     pub fn get_versions(&self) -> Result<Vec<VersionInfo>> {
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let mut stmt = conn.prepare(
             "SELECT id, name, short_name, description, language, direction, sort_order
              FROM versions
@@ -377,7 +389,7 @@ impl Database {
     }
 
     pub fn get_books(&self, version_id: &str) -> Result<Vec<BookInfo>> {
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let mut stmt = conn.prepare(
             "SELECT
                 b.version_id,
@@ -415,7 +427,7 @@ impl Database {
     }
 
     pub fn get_audio_info(&self, book_nr: u32, chapter: u32) -> Result<Option<AudioInfo>> {
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let row = conn
             .query_row(
                 "SELECT filename, remote_url, downloaded, size_bytes
@@ -464,7 +476,7 @@ impl Database {
         book_nr: u32,
         chapter: u32,
     ) -> Result<ChapterResponse> {
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let (version_name, version_short_name, direction): (String, String, String) = conn
             .query_row(
                 "SELECT name, short_name, direction FROM versions WHERE id = ?1",
@@ -672,7 +684,7 @@ impl Database {
             return Ok(Vec::new());
         };
         let limit = limit.clamp(1, 200);
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let test_filter = match testament {
             Some("AT") | Some("at") => Some("AT"),
             Some("NT") | Some("nt") => Some("NT"),
@@ -716,7 +728,7 @@ impl Database {
         limit: u32,
     ) -> Result<Vec<CrossReferenceItem>> {
         let limit = limit.clamp(1, 100);
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let mut stmt = conn.prepare(
             "SELECT to_book, to_chapter, to_verse_start, to_verse_end, votes
              FROM cross_references
@@ -788,7 +800,7 @@ impl Database {
         limit: u32,
     ) -> Result<Vec<CrossReferenceItem>> {
         let limit = limit.clamp(1, 50);
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let mut stmt = conn.prepare(
             "SELECT from_verse, to_book, to_chapter, to_verse_start, to_verse_end, votes
              FROM cross_references
@@ -858,7 +870,7 @@ impl Database {
         version_id: &str,
         refs: &[(u32, u32, u32, u32)],
     ) -> Result<Vec<VerseLookupItem>> {
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let mut book_stmt =
             conn.prepare("SELECT name FROM books WHERE version_id = ?1 AND book_nr = ?2")?;
         let mut verse_stmt = conn.prepare(
@@ -1039,7 +1051,7 @@ impl Database {
     }
 
     pub fn get_audio_stats(&self) -> Result<AudioStatsResponse> {
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         // Synchronise rapidement avec les fichiers réellement présents sur disque
         let mut stmt = conn.prepare(
             "SELECT
@@ -1200,7 +1212,7 @@ impl Database {
         book_nr: u32,
         chapter: u32,
     ) -> Result<Vec<VerseTimestamp>> {
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let mut stmt = conn.prepare(
             "SELECT verse, start_ms, end_ms
              FROM verse_timestamps
@@ -1220,7 +1232,7 @@ impl Database {
     }
 
     pub fn get_timestamp_stats(&self) -> Result<Vec<VersionTimestampStats>> {
-        let conn = self.conn()?;
+        let conn = self.conn_readonly()?;
         let mut stmt = conn.prepare(
             "SELECT version_id,
                     COUNT(DISTINCT book_nr || ':' || chapter),

@@ -1,6 +1,7 @@
 use crate::{AiChatMessage, AiStudyRequest, AiStudyResponse, AiTestRequest, AiTestResponse};
 use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 pub fn default_base_url(provider: &str) -> &'static str {
@@ -33,12 +34,24 @@ fn resolve_base_url(provider: &str, raw: &str) -> String {
     }
 }
 
-fn build_http_client(timeout_secs: u64) -> Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(timeout_secs))
+fn shared_http_client() -> Result<&'static reqwest::Client> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c);
+    }
+    let built = reqwest::Client::builder()
+        .pool_max_idle_per_host(32)
+        .tcp_keepalive(Duration::from_secs(60))
+        .timeout(Duration::from_secs(120))
         .user_agent("SelaBible/0.1 (Desktop local AI study client)")
         .build()
-        .map_err(|e| anyhow!("Impossible de créer le client HTTP : {}", e))
+        .map_err(|e| anyhow!("Impossible de créer le client HTTP : {}", e))?;
+    let _ = CLIENT.set(built);
+    Ok(CLIENT.get().expect("client initialized"))
+}
+
+fn build_http_client(_timeout_secs: u64) -> Result<&'static reqwest::Client> {
+    shared_http_client()
 }
 
 fn extract_api_error(status: reqwest::StatusCode, body: &str) -> String {
@@ -416,9 +429,57 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
     let base_url = resolve_base_url(&provider, &req.base_url);
     let temperature = req.temperature.clamp(0.0, 1.5);
     let (system_prompt, turns) = build_chat_messages(req);
-    let client = build_http_client(120)?;
+    dispatch_ai_completion(&provider, &base_url, api_key, model, &system_prompt, &turns, temperature).await
+}
 
-    let est_prompt_tokens = estimate_prompt_tokens(&system_prompt, &turns);
+pub async fn run_ai_raw_prompt(
+    provider: &str,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    system_prompt: &str,
+    user_prompt: &str,
+    temperature: f32,
+) -> Result<AiStudyResponse> {
+    let provider_lc = provider.trim().to_ascii_lowercase();
+    let model = model.trim();
+    if model.is_empty() {
+        return Err(anyhow!("Aucun modèle sélectionné."));
+    }
+    let api_key = api_key.trim();
+    if provider_requires_api_key(&provider_lc) && api_key.is_empty() {
+        return Err(anyhow!("Clé API requise pour {}.", provider_lc));
+    }
+    let resolved_base = resolve_base_url(&provider_lc, base_url);
+    let turns = vec![AiChatMessage {
+        role: "user".to_string(),
+        content: user_prompt.to_string(),
+    }];
+    dispatch_ai_completion(
+        &provider_lc,
+        &resolved_base,
+        api_key,
+        model,
+        system_prompt,
+        &turns,
+        temperature.clamp(0.0, 1.5),
+    )
+    .await
+}
+
+async fn dispatch_ai_completion(
+    provider: &str,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    system_prompt: &str,
+    turns: &[AiChatMessage],
+    temperature: f32,
+) -> Result<AiStudyResponse> {
+    let provider = provider.to_string();
+    let client = shared_http_client()?;
+
+    let est_prompt_tokens = estimate_prompt_tokens(system_prompt, turns);
 
     let (content, mut prompt_tokens, mut completion_tokens, mut total_tokens) = match provider
         .as_str()
@@ -426,7 +487,7 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
         "ollama" => {
             let url = format!("{}/api/chat", base_url);
             let mut messages = vec![json!({ "role": "system", "content": system_prompt })];
-            for t in &turns {
+            for t in turns {
                 messages.push(json!({ "role": t.role, "content": t.content }));
             }
             let payload = json!({
@@ -467,7 +528,7 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
                 "{}/models/{}:generateContent?key={}",
                 base_url, model, api_key
             );
-            let strict_turns = normalize_strict_turns(&turns);
+            let strict_turns = normalize_strict_turns(turns);
             let contents: Vec<Value> = strict_turns
                 .iter()
                 .map(|t| {
@@ -524,7 +585,7 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
         }
         "anthropic" => {
             let url = format!("{}/messages", base_url);
-            let strict_turns = normalize_strict_turns(&turns);
+            let strict_turns = normalize_strict_turns(turns);
             let messages: Vec<Value> = strict_turns
                 .iter()
                 .map(|t| json!({ "role": t.role, "content": t.content }))
@@ -575,7 +636,7 @@ pub async fn run_ai_study(req: &AiStudyRequest) -> Result<AiStudyResponse> {
             // Protocole compatible OpenAI : openai, lmstudio, mistral, groq, openrouter, custom
             let url = format!("{}/chat/completions", base_url);
             let mut messages = vec![json!({ "role": "system", "content": system_prompt })];
-            for t in &turns {
+            for t in turns {
                 messages.push(json!({ "role": t.role, "content": t.content }));
             }
             let payload = json!({
