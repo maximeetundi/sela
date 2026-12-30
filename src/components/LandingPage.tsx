@@ -75,20 +75,25 @@ interface LandingCopy {
   androidTitle: string;
   androidMeta: string;
   androidDesc: string;
+  androidSpecs: Array<{ label: string; value: string }>;
   androidBtn: string;
   androidSteps: string[];
   linuxTag: string;
   linuxTitle: string;
   linuxMeta: string;
   linuxDesc: string;
+  linuxSpecs: Array<{ label: string; value: string }>;
   linuxBtn: string;
   linuxSteps: string[];
   webTag: string;
   webTitle: string;
   webMeta: string;
   webDesc: string;
+  webSpecs: Array<{ label: string; value: string }>;
   webBtn: string;
   webSteps: string[];
+  upcomingTitle: string;
+  upcomingPlatforms: Array<{ os: string; arch: string; status: string }>;
   upcomingNote: string;
   githubLink: string;
   faqTitle: string;
@@ -179,9 +184,14 @@ const COPY_FR: LandingCopy = {
     "Installez l'application native pour le hors-ligne et l'audio en arrière-plan, ou ouvrez la version web instantanément.",
   androidTag: "Recommandé • Mobile",
   androidTitle: "Android",
-  androidMeta: "APK Universel • ~39 Mo • Android 7.0+",
+  androidMeta: "38,6 Mo • Android 7.0+ (API 24+)",
   androidDesc:
-    "Signé v2/v3, compatible tous processeurs (arm64-v8a, armeabi-v7a, x86, x86_64) avec barre de progression, audio en arrière-plan et notification média.",
+    "Application native avec téléchargement hors-ligne, barre de progression, audio en arrière-plan et notification média.",
+  androidSpecs: [
+    { label: "Système", value: "Android 7.0+ (API 24+)" },
+    { label: "Architectures", value: "arm64-v8a · armeabi-v7a · x86_64 · x86" },
+    { label: "Format & taille", value: "APK universel signé v2/v3 · 38,6 Mo" },
+  ],
   androidBtn: "Télécharger l'APK",
   androidSteps: [
     "Téléchargez Sela-Bible-Android.apk",
@@ -190,9 +200,14 @@ const COPY_FR: LandingCopy = {
   ],
   linuxTag: "Ordinateur",
   linuxTitle: "Linux Desktop",
-  linuxMeta: "Archive autonome x86_64 • ~8 Mo",
+  linuxMeta: "6,8 Mo • x86_64 / amd64 (64 bits)",
   linuxDesc:
     "Application native avec icône dans la zone de notification, fermeture vers le tray et contrôles multimédia système MPRIS2.",
+  linuxSpecs: [
+    { label: "Système", value: "Ubuntu 24.04+ · Mint 22+ · Debian 13+ · Fedora 40+ · Arch (glibc 2.39+)" },
+    { label: "Architecture", value: "x86_64 / amd64 (64 bits)" },
+    { label: "Format & taille", value: "Archive .tar.gz + install.sh · 6,8 Mo" },
+  ],
   linuxBtn: "Télécharger (.tar.gz)",
   linuxSteps: [
     "Extrayez l'archive téléchargée",
@@ -201,17 +216,28 @@ const COPY_FR: LandingCopy = {
   ],
   webTag: "Instantané • Sans installation",
   webTitle: "Version Web / PWA",
-  webMeta: "Windows • macOS • iPhone • iPad • Android",
+  webMeta: "0 Mo • Tous systèmes & architectures",
   webDesc:
     "Aucun téléchargement requis : lisez, écoutez en streaming, étudiez avec l'IA et ajoutez Sela à votre écran d'accueil.",
+  webSpecs: [
+    { label: "Systèmes", value: "Windows · macOS · iOS · iPadOS · Android · Linux" },
+    { label: "Architectures", value: "Toutes (x86_64, ARM64, Apple Silicon)" },
+    { label: "Navigateurs", value: "Chrome · Safari · Firefox · Edge (0 Mo)" },
+  ],
   webBtn: "Ouvrir la Bible Web",
   webSteps: [
     "Cliquez sur « Ouvrir la Bible Web »",
     "Connectez-vous pour synchroniser vos notes",
     "Ajoutez à l'écran d'accueil si souhaité",
   ],
+  upcomingTitle: "Installateurs natifs en préparation",
+  upcomingPlatforms: [
+    { os: "Windows 10/11", arch: "x64 & ARM64", status: "Bientôt" },
+    { os: "macOS", arch: "Apple Silicon & Intel", status: "Bientôt" },
+    { os: "iOS / iPadOS", arch: "ARM64", status: "Bientôt" },
+  ],
   upcomingNote:
-    "Installateurs natifs Windows, macOS et iOS en préparation — utilisez la version Web en attendant.",
+    "En attendant les versions natives, utilisez la version Web / PWA complète sur ces systèmes.",
   githubLink: "Code source sur GitHub",
   faqTitle: "Questions fréquentes",
   faq: [
@@ -317,9 +343,14 @@ const COPY_EN: LandingCopy = {
     "Install the native app for offline downloads and background audio, or launch the web reader instantly.",
   androidTag: "Recommended • Mobile",
   androidTitle: "Android",
-  androidMeta: "Universal APK • ~39 MB • Android 7.0+",
+  androidMeta: "38.6 MB • Android 7.0+ (API 24+)",
   androidDesc:
-    "v2/v3 signed, supports all ABIs (arm64-v8a, armeabi-v7a, x86, x86_64) with live download progress and lock-screen media widget.",
+    "Native app with offline downloads, live progress bar, background playback, and lock-screen media widget.",
+  androidSpecs: [
+    { label: "System", value: "Android 7.0+ (API 24+)" },
+    { label: "Architectures", value: "arm64-v8a · armeabi-v7a · x86_64 · x86" },
+    { label: "Package & size", value: "Universal APK (v2/v3 signed) · 38.6 MB" },
+  ],
   androidBtn: "Download APK",
   androidSteps: [
     "Download Sela-Bible-Android.apk",
@@ -328,9 +359,14 @@ const COPY_EN: LandingCopy = {
   ],
   linuxTag: "Desktop",
   linuxTitle: "Linux Desktop",
-  linuxMeta: "Standalone x86_64 archive • ~8 MB",
+  linuxMeta: "6.8 MB • x86_64 / amd64 (64-bit)",
   linuxDesc:
     "Native desktop app with system tray icon, close-to-tray background playback, and MPRIS2 media controls.",
+  linuxSpecs: [
+    { label: "System", value: "Ubuntu 24.04+ · Mint 22+ · Debian 13+ · Fedora 40+ · Arch (glibc 2.39+)" },
+    { label: "Architecture", value: "x86_64 / amd64 (64-bit)" },
+    { label: "Package & size", value: ".tar.gz archive + install.sh · 6.8 MB" },
+  ],
   linuxBtn: "Download (.tar.gz)",
   linuxSteps: [
     "Extract the downloaded archive",
@@ -339,17 +375,28 @@ const COPY_EN: LandingCopy = {
   ],
   webTag: "Instant • No install",
   webTitle: "Web App / PWA",
-  webMeta: "Windows • macOS • iPhone • iPad • Android",
+  webMeta: "0 MB • All OS & architectures",
   webDesc:
     "Zero downloads needed: read, stream audio, study with AI, and add Sela to your home screen.",
+  webSpecs: [
+    { label: "Systems", value: "Windows · macOS · iOS · iPadOS · Android · Linux" },
+    { label: "Architectures", value: "All (x86_64, ARM64, Apple Silicon)" },
+    { label: "Browsers", value: "Chrome · Safari · Firefox · Edge (0 MB)" },
+  ],
   webBtn: "Open Web Bible",
   webSteps: [
     "Click “Open Web Bible”",
     "Sign in to sync notes and highlights",
     "Optionally add to your home screen",
   ],
+  upcomingTitle: "Native installers on the roadmap",
+  upcomingPlatforms: [
+    { os: "Windows 10/11", arch: "x64 & ARM64", status: "Soon" },
+    { os: "macOS", arch: "Apple Silicon & Intel", status: "Soon" },
+    { os: "iOS / iPadOS", arch: "ARM64", status: "Soon" },
+  ],
   upcomingNote:
-    "Native Windows, macOS, and iOS installers are on the roadmap — use the Web App in the meantime.",
+    "In the meantime, use the full Web App / PWA on these platforms.",
   githubLink: "Source code on GitHub",
   faqTitle: "Frequently asked questions",
   faq: [
@@ -409,6 +456,29 @@ const COPY_ES: LandingCopy = {
   downloadTitle: "Descarga Sela en tus dispositivos",
   downloadSubtitle:
     "Instala la app nativa para leer y escuchar sin conexión, o abre la versión web al instante.",
+  androidSpecs: [
+    { label: "Sistema", value: "Android 7.0+ (API 24+)" },
+    { label: "Arquitecturas", value: "arm64-v8a · armeabi-v7a · x86_64 · x86" },
+    { label: "Formato y tamaño", value: "APK universal firmado v2/v3 · 38,6 MB" },
+  ],
+  linuxSpecs: [
+    { label: "Sistema", value: "Ubuntu 24.04+ · Mint 22+ · Debian 13+ · Fedora 40+ · Arch (glibc 2.39+)" },
+    { label: "Arquitectura", value: "x86_64 / amd64 (64 bits)" },
+    { label: "Formato y tamaño", value: "Archivo .tar.gz + install.sh · 6,8 MB" },
+  ],
+  webSpecs: [
+    { label: "Sistemas", value: "Windows · macOS · iOS · iPadOS · Android · Linux" },
+    { label: "Arquitecturas", value: "Todas (x86_64, ARM64, Apple Silicon)" },
+    { label: "Navegadores", value: "Chrome · Safari · Firefox · Edge (0 MB)" },
+  ],
+  upcomingTitle: "Instaladores nativos en camino",
+  upcomingPlatforms: [
+    { os: "Windows 10/11", arch: "x64 & ARM64", status: "Pronto" },
+    { os: "macOS", arch: "Apple Silicon & Intel", status: "Pronto" },
+    { os: "iOS / iPadOS", arch: "ARM64", status: "Pronto" },
+  ],
+  upcomingNote:
+    "Mientras tanto, usa la versión Web / PWA completa en estas plataformas.",
   androidBtn: "Descargar APK",
   linuxBtn: "Descargar (.tar.gz)",
   webBtn: "Abrir Biblia Web",
@@ -933,6 +1003,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {copy.androidDesc}
                 </p>
 
+                <dl
+                  className="mt-4 space-y-2 rounded-2xl border p-3.5 text-[11px]"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    backgroundColor: "var(--bg-elevated)",
+                  }}
+                >
+                  {copy.androidSpecs.map((spec) => (
+                    <div key={spec.label} className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                      <dt className="shrink-0 font-semibold" style={{ color: "var(--text-muted)" }}>
+                        {spec.label}
+                      </dt>
+                      <dd className="font-mono text-[11px] font-medium leading-snug sm:text-right" style={{ color: "var(--text-primary)" }}>
+                        {spec.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+
                 <ul className="mt-4 space-y-2 text-xs" style={{ color: "var(--text-nav)" }}>
                   {copy.androidSteps.map((step) => (
                     <li key={step} className="flex items-start gap-2">
@@ -988,6 +1077,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                   {copy.linuxDesc}
                 </p>
+
+                <dl
+                  className="mt-4 space-y-2 rounded-2xl border p-3.5 text-[11px]"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    backgroundColor: "var(--bg-elevated)",
+                  }}
+                >
+                  {copy.linuxSpecs.map((spec) => (
+                    <div key={spec.label} className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                      <dt className="shrink-0 font-semibold" style={{ color: "var(--text-muted)" }}>
+                        {spec.label}
+                      </dt>
+                      <dd className="font-mono text-[11px] font-medium leading-snug sm:text-right" style={{ color: "var(--text-primary)" }}>
+                        {spec.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
 
                 <ul className="mt-4 space-y-2 text-xs" style={{ color: "var(--text-nav)" }}>
                   {copy.linuxSteps.map((step) => (
@@ -1049,6 +1157,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {copy.webDesc}
                 </p>
 
+                <dl
+                  className="mt-4 space-y-2 rounded-2xl border p-3.5 text-[11px]"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    backgroundColor: "var(--bg-elevated)",
+                  }}
+                >
+                  {copy.webSpecs.map((spec) => (
+                    <div key={spec.label} className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                      <dt className="shrink-0 font-semibold" style={{ color: "var(--text-muted)" }}>
+                        {spec.label}
+                      </dt>
+                      <dd className="font-mono text-[11px] font-medium leading-snug sm:text-right" style={{ color: "var(--text-primary)" }}>
+                        {spec.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+
                 <ul className="mt-4 space-y-2 text-xs" style={{ color: "var(--text-nav)" }}>
                   {copy.webSteps.map((step) => (
                     <li key={step} className="flex items-start gap-2">
@@ -1074,24 +1201,58 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             {/* Plateformes à venir + GitHub */}
-            <div className="mt-8 flex flex-col items-center justify-between gap-4 rounded-2xl border px-5 py-4 sm:flex-row" style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-canvas)" }}>
-              <div className="flex items-center gap-3 text-xs sm:text-sm" style={{ color: "var(--text-secondary)" }}>
-                <div className="flex shrink-0 items-center gap-1.5 opacity-80">
-                  <WindowsLogo className="h-4 w-4" />
-                  <AppleLogo className="h-4 w-4" />
+            <div
+              className="mt-8 rounded-2xl border p-5"
+              style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-canvas)" }}
+            >
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                    <WindowsLogo className="h-4 w-4 shrink-0" />
+                    <AppleLogo className="h-4 w-4 shrink-0" />
+                    <span>{copy.upcomingTitle}</span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {copy.upcomingPlatforms.map((plat) => (
+                      <div
+                        key={plat.os}
+                        className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs"
+                        style={{
+                          borderColor: "var(--border-subtle)",
+                          backgroundColor: "var(--bg-elevated)",
+                        }}
+                      >
+                        <span className="font-bold" style={{ color: "var(--text-primary)" }}>
+                          {plat.os}
+                        </span>
+                        <span className="font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                          {plat.arch}
+                        </span>
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                          style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-secondary)" }}
+                        >
+                          {plat.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+                    {copy.upcomingNote}
+                  </p>
                 </div>
-                <span>{copy.upcomingNote}</span>
+
+                <a
+                  href="https://github.com/maximeetundi/sela"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex shrink-0 items-center justify-center gap-2 rounded-full border px-4 py-2.5 text-xs font-bold transition-colors hover:opacity-90"
+                  style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+                >
+                  <GithubLogo className="h-4 w-4" />
+                  <span>{copy.githubLink}</span>
+                </a>
               </div>
-              <a
-                href="https://github.com/maximeetundi/sela"
-                target="_blank"
-                rel="noreferrer"
-                className="flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition-colors hover:opacity-90"
-                style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-              >
-                <GithubLogo className="h-4 w-4" />
-                <span>{copy.githubLink}</span>
-              </a>
             </div>
           </div>
         </section>
