@@ -1997,6 +1997,10 @@ export default function App() {
     }
   }, []);
 
+  const handleCloseAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+  }, []);
+
   const handleCycleTheme = useCallback(() => {
     const order: ThemeMode[] = ["dark", "light", "sepia"];
     const next = order[(order.indexOf(settings.theme) + 1) % order.length];
@@ -2031,7 +2035,7 @@ export default function App() {
         <AuthModal
           open={authModalOpen}
           onAuthenticated={handleAuthenticated}
-          onClose={() => setAuthModalOpen(false)}
+          onClose={handleCloseAuthModal}
         />
 
         <LanguageModal
@@ -2485,7 +2489,7 @@ export default function App() {
       <AuthModal
         open={authModalOpen}
         onAuthenticated={handleAuthenticated}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={handleCloseAuthModal}
       />
 
       <LanguageModal

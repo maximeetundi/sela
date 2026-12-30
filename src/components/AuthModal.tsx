@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,7 +12,7 @@ import {
   User,
   X,
 } from "./Icons";
-import { cloudApi, CloudQuota, CloudSession } from "../lib/cloud";
+import { cloudApi, CloudApiError, CloudQuota, CloudSession } from "../lib/cloud";
 import { useI18n } from "../lib/i18n";
 
 interface AuthModalProps {
@@ -40,21 +40,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [cooldownActive, setCooldownActive] = useState(false);
+  const prevOpenRef = useRef(false);
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
-    if (!open) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!justOpened) return;
     setStep("email");
     setError(null);
     setInfo(null);
+    setCooldownActive(false);
     setOtp("");
     setPin("");
     setPinConfirm("");
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -87,6 +101,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
     setBusy(true);
     setError(null);
     setInfo(null);
+    setCooldownActive(false);
     try {
       const res = await cloudApi.startAuth(clean);
       setEmail(res.email);
@@ -102,7 +117,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
         setInfo(t("auth.infoRegisterOtp"));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("ai.errCall"));
+      const msg = err instanceof Error ? err.message : t("ai.errCall");
+      setError(msg);
+      const isCooldown =
+        (err instanceof CloudApiError && err.code === "OTP_COOLDOWN") ||
+        /attends\s+\d+\s+secondes|wait\s+\d+\s+seconds|cooldown/i.test(msg);
+      if (isCooldown) {
+        setEmail(clean);
+        setCooldownActive(true);
+      }
     } finally {
       setBusy(false);
     }
@@ -237,7 +260,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      onClick={onClose}
+      onClick={() => {
+        if (!busy) onClose();
+      }}
     >
       <div
         className="w-full max-w-md overflow-hidden rounded-3xl border shadow-2xl"
@@ -363,7 +388,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onAuthenticated, onC
                 color: "var(--accent)",
               }}
             >
-              {error}
+              <div>{error}</div>
+              {step === "email" && cooldownActive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setCooldownActive(false);
+                    setStep("login");
+                  }}
+                  className="mt-2 inline-flex items-center gap-1 font-bold underline"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  <span>J'ai déjà reçu mon code</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           )}
 
