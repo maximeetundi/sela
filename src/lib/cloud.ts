@@ -196,11 +196,11 @@ export function getCloudServerUrl(): string {
   ) {
     return window.location.origin.replace(/\/+$/, "");
   }
-  return "https://sela.wdmanager.store";
+  return "https://selabible.online";
 }
 
 export function setCloudServerUrl(url: string): string {
-  const clean = url.trim().replace(/\/+$/, "") || "https://sela.wdmanager.store";
+  const clean = url.trim().replace(/\/+$/, "") || "https://selabible.online";
   localStorage.setItem(KEY_SERVER_URL, clean);
   return clean;
 }

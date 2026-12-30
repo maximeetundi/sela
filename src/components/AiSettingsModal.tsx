@@ -1041,7 +1041,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                         type="url"
                         value={serverUrl}
                         onChange={(e) => setServerUrl(e.target.value)}
-                        placeholder="https://sela.wdmanager.store"
+                        placeholder="https://selabible.online"
                         className="h-9 flex-1 rounded-xl border px-3 text-xs outline-none"
                         style={{
                           backgroundColor: "var(--bg-secondary)",

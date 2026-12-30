@@ -82,7 +82,7 @@ impl Config {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .or_else(|| env::var("R2_PUBLIC_BASE_URL").ok().filter(|s| !s.trim().is_empty()))
-            .unwrap_or_else(|| "https://sela.wdmanager.store".to_string())
+            .unwrap_or_else(|| "https://selabible.online".to_string())
             .trim_end_matches('/')
             .to_string();
 

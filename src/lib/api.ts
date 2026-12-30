@@ -252,7 +252,7 @@ function getAudioServerBaseUrl(): string {
   } catch {
     // ignore
   }
-  return "https://sela.wdmanager.store";
+  return "https://selabible.online";
 }
 
 export async function getAudioStreamUrl(
@@ -290,7 +290,7 @@ export function getSelaServerBaseUrl(): string {
   if (isWebRuntime()) {
     return window.location.origin.replace(/\/+$/, "");
   }
-  return "https://sela.wdmanager.store";
+  return "https://selabible.online";
 }
 
 export const api = {
