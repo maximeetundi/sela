@@ -297,7 +297,7 @@ pub fn sela_audio_base_url() -> String {
         .ok()
         .map(|s| s.trim().trim_end_matches('/').to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "https://sela.wdmanager.store".to_string())
+        .unwrap_or_else(|| "https://selabible.online".to_string())
 }
 
 async fn download_chapter_prefer_vps(
